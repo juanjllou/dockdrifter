@@ -192,8 +192,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func ayuda(_ e: Escena) {
-        let manejo = seleccion.control == .telefono ? (seleccion.dos ? "J1: teclado   ·   J2: teléfono" : "Maneja con tu teléfono")
-            : seleccion.control == .cabeza ? (seleccion.dos ? "J1: teclado   ·   J2: AirPods" : "Inclina la cabeza para girar   ·   Espacio: freno de mano") : seleccion.dos ? "J1: flechas + Shift derecho   ·   J2: WASD + Shift izquierdo" : "Flechas o WASD: manejar   ·   Espacio: freno de mano"
+        let manejo: String
+        switch seleccion.control {
+        case .teclado: manejo = seleccion.dos ? "J1: flechas + Shift derecho   ·   J2: WASD + Shift izquierdo" : "Flechas o WASD: manejar   ·   Espacio: freno de mano"
+        case .telefono: manejo = seleccion.dos ? "J1: teclado   ·   J2: teléfono" : "Maneja con tu teléfono"
+        case .cabeza: manejo = seleccion.dos ? "J1: teclado   ·   J2: AirPods" : "Inclina la cabeza para girar   ·   Espacio: freno de mano"
+        }
         let v = NSHostingView(rootView: Text(manejo + "   ·   P: que maneje solo   ·   R: reiniciar   ·   Parquea en la P (o Esc): cambiar de carro")
             .font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
             .padding(.horizontal, 18).padding(.vertical, 10).background(.black.opacity(0.65), in: Capsule()).fixedSize())
@@ -234,6 +238,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if seleccion.dos { return [flechas, seleccion.control == .teclado ? wasd : wasd.junto(otro)] }
         let m = Mando(giro: min(max(flechas.giro + wasd.giro, -1), 1), acelerar: flechas.acelerar || wasd.acelerar,
                       frenar: flechas.frenar || wasd.frenar, frenoDeMano: hay(49, 56, 60))
+        // Con solo teclado no se usa `junto`: ahí gas y freno a la vez siguen contando los dos, como siempre.
         return [seleccion.control == .teclado ? m : m.junto(otro)]
     }
 

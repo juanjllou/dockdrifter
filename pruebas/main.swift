@@ -271,6 +271,7 @@ comprobar(Mando(cabeza: 0.03).giro == 0 && Mando(cabeza: 0.6).giro == -1 && Mand
 comprobar(Mando(giro: 1, frenar: true).junto(Mando(giro: 0.5, acelerar: true)) == Mando(giro: 1, frenar: true) && Mando(frenoDeMano: true).junto(Mando(cabeza: 0)) == Mando(acelerar: true, frenoDeMano: true), "el teclado ayuda al otro control, y el freno le gana al gas")
 func pide(_ s: String) -> String? { Peticion.ruta(Data(s.utf8)) }
 comprobar(pide("GET /abc HTTP/1.1\r\nHost: x\r\n\r\n") == "abc" && ["POST /abc HTTP/1.1\r\n", "GET abc HTTP/1.1\r\n", "GET /abc", "", "GET /a b HTTP/1.1\r\n"].allSatisfy { pide($0) == nil } && Peticion.ruta(Data([0xff, 0xfe, 0x00])) == nil, "solo se atiende una petición web sencilla")
+comprobar(["10.0.0.4", "172.16.0.1", "172.31.9.9", "192.168.1.40"].allSatisfy(Peticion.privada) && ["8.8.8.8", "172.32.0.1", "192.169.1.1", "127.0.0.1", "169.254.1.1", "10.0.0", "10.0.0.999", "10..0.1", ""].allSatisfy { !Peticion.privada($0) }, "el teléfono solo se atiende en redes privadas")
 let claves = Set((0..<500).map { _ in Peticion.clave() })
 comprobar(claves.count == 500 && claves.allSatisfy { $0.count == 32 }, "la clave del teléfono cambia cada vez")
 var conCabeza = aMano()

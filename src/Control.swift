@@ -39,6 +39,12 @@ enum Peticion {
         guard p.count == 3, p[0] == "GET", p[2].hasPrefix("HTTP/1."), p[1].hasPrefix("/") else { return nil }
         return String(p[1].dropFirst())
     }
+    /// Solo redes de casa u oficina: nunca una dirección abierta a internet.
+    static func privada(_ ip: String) -> Bool {
+        let n = ip.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) ?? -1 }
+        guard n.count == 4, n.allSatisfy({ (0...255).contains($0) }) else { return false }
+        return n[0] == 10 || (n[0] == 172 && (16...31).contains(n[1])) || (n[0] == 192 && n[1] == 168)
+    }
     /// 128 bits al azar, nuevos cada vez que se prende el control del teléfono.
     static func clave() -> String {
         var g = SystemRandomNumberGenerator()

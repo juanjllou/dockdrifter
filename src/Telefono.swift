@@ -6,7 +6,9 @@ import Network
 final class Telefono {
     private var paginas: NWListener?, timon: NWListener?
     private var visitas: [ObjectIdentifier: NWConnection] = [:]
+    private var entrando: [ObjectIdentifier: NWConnection] = [:]      // timones que aún no terminan de conectarse
     private var mano: NWConnection?
+    private var red: NWPathMonitor?, ip: String?
     private var clave = "", ultimo = Mando(), cuando = 0.0
     private(set) var enlace: String?
     var alCambiar: ((String?, String) -> Void)?      // enlace para el QR y estado
@@ -16,7 +18,21 @@ final class Telefono {
 
     func prender() {
         apagar()
-        guard let ip = Telefono.direccion() else { alCambiar?(nil, "Conecta este Mac al Wi-Fi y vuelve a escoger Teléfono."); return }
+        // Si el Mac cambia de red, la dirección vieja ya no sirve: se abre otra vez, con código nuevo.
+        let r = NWPathMonitor()
+        r.pathUpdateHandler = { [weak self, weak r] _ in
+            guard let self, let r, r === self.red, Telefono.direccion() != self.ip else { return }
+            self.cerrar()
+            self.abrir()
+        }
+        red = r
+        abrir()
+        r.start(queue: .main)
+    }
+
+    private func abrir() {
+        ip = Telefono.direccion()
+        guard let ip else { alCambiar?(nil, "Conecta este Mac al Wi-Fi. El código aparece solo."); return }
         clave = Peticion.clave()
         let ws = NWProtocolWebSocket.Options()
         ws.autoReplyPing = true
@@ -49,14 +65,21 @@ final class Telefono {
     }
 
     func apagar() {
-        [paginas, timon].forEach { $0?.cancel() }
-        visitas.values.forEach { $0.cancel() }
-        mano?.cancel()
-        (paginas, timon, mano, enlace) = (nil, nil, nil, nil)
-        visitas = [:]
+        red?.cancel()
+        red = nil
+        cerrar()
     }
 
-    private func fallo() { apagar(); alCambiar?(nil, "No se pudo abrir el control. Escoge Teclado y luego Teléfono otra vez.") }
+    private func cerrar() {
+        [paginas, timon].forEach { $0?.cancel() }
+        visitas.values.forEach { $0.cancel() }
+        entrando.values.forEach { $0.cancel() }
+        mano?.cancel()
+        (paginas, timon, mano, enlace) = (nil, nil, nil, nil)
+        (visitas, entrando) = ([:], [:])
+    }
+
+    private func fallo() { cerrar(); alCambiar?(nil, "No se pudo abrir el control. Escoge Teclado y luego Teléfono otra vez.") }
     private func avisar() {
         alCambiar?(enlace, mano != nil ? "Teléfono conectado. Toca Arrancar y maneja." : "Escanea el código con la cámara. El teléfono y el Mac deben estar en el mismo Wi-Fi.")
     }
@@ -64,22 +87,35 @@ final class Telefono {
     // MARK: El timón
 
     private func entraTimon(_ c: NWConnection) {
+        guard entrando.count < 8 else { c.cancel(); return }
+        let id = ObjectIdentifier(c)
+        entrando[id] = c
         c.stateUpdateHandler = { [weak self, weak c] e in
             guard let self, let c else { return }
             switch e {
             case .ready:                    // la clave ya se revisó; el último teléfono que entra maneja
+                guard entrando.removeValue(forKey: id) != nil else { c.cancel(); return }     // se apagó mientras entraba
                 let antes = mano
                 (mano, ultimo) = (c, Mando())
-                antes?.cancel()
+                if let antes { despedir(antes) }
                 avisar()
                 oir(c)
             case .failed, .cancelled:
+                entrando[id] = nil
                 if mano === c { mano = nil; avisar() }
             default: break
             }
         }
         c.start(queue: .main)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if c.state != .ready { c.cancel() } }
+    }
+
+    /// Le avisa al teléfono anterior que otro maneja, para que no vuelva a entrar solo y se peleen el carro.
+    private func despedir(_ c: NWConnection) {
+        let texto = NWConnection.ContentContext(identifier: "fuera", metadata: [NWProtocolWebSocket.Metadata(opcode: .text)])
+        c.send(content: Data("fuera".utf8), contentContext: texto, isComplete: true, completion: .contentProcessed { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { c.cancel() }
+        })
     }
 
     private func oir(_ c: NWConnection) {
@@ -101,7 +137,7 @@ final class Telefono {
             switch e { case .failed, .cancelled: self?.visitas[id] = nil; default: break }
         }
         c.start(queue: .main)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { c.cancel() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { c.cancel() }     // nadie se queda ocupando un puesto
         c.receive(minimumIncompleteLength: 16, maximumLength: 2048) { [weak self] d, _, _, _ in
             guard let self, let d, let puerto = timon?.port?.rawValue else { c.cancel(); return }
             let bien = Peticion.ruta(d) == clave
@@ -123,9 +159,8 @@ final class Telefono {
             guard let s = a.ifa_addr, s.pointee.sa_family == UInt8(AF_INET), a.ifa_flags & UInt32(IFF_UP | IFF_LOOPBACK) == UInt32(IFF_UP) else { continue }
             var t = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             guard getnameinfo(s, socklen_t(s.pointee.sa_len), &t, socklen_t(t.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
-            let nombre = String(cString: a.ifa_name), ip = String(cString: t), n = ip.split(separator: ".").compactMap { Int($0) }
-            let privada = n.count == 4 && (n[0] == 10 || (n[0] == 172 && (16...31).contains(n[1])) || (n[0] == 192 && n[1] == 168))
-            if nombre.hasPrefix("en"), privada { hay.append((nombre, ip)) }
+            let nombre = String(cString: a.ifa_name), ip = String(cString: t)
+            if nombre.hasPrefix("en"), Peticion.privada(ip) { hay.append((nombre, ip)) }
         }
         return hay.min { $0.0 < $1.0 }?.1
     }
@@ -147,7 +182,7 @@ final class Telefono {
     <div id=e>Conectando…</div><div id=m><div id=t><svg id=v viewBox="-100 -100 200 200"><circle r=84 fill=none stroke=#0b0c10 stroke-width=30 /><circle r=84 fill=none stroke=#3d414c stroke-width=20 /><path d="M-84 0H84M0 0V84" stroke=#3d414c stroke-width=22 /><circle r=27 fill=#d8232a /><path d="M0-96V-72" stroke=#ffd43a stroke-width=12 /></svg><p>Arrastra el dedo para girar</p></div>
     <div id=p><div id=f>Freno</div><div id=d>Derrape</div><div id=g>Gas</div></div></div>
     <script>
-    const $=i=>document.getElementById(i),est=$('e'),b={g:1,f:2,d:4};let giro=0,bot=0,x0=0,quien=null,w,vivo=0
+    const $=i=>document.getElementById(i),est=$('e'),b={g:1,f:2,d:4};let giro=0,bot=0,x0=0,quien=null,w,vivo=0,otro=0
     const t=$('t'),mover=v=>{giro=Math.max(-1,Math.min(1,v));$('v').style.transform=`rotate(${giro*95}deg)`;manda()}
     t.onpointerdown=e=>{if(quien!==null)return;quien=e.pointerId;x0=e.clientX;t.setPointerCapture(quien)}
     t.onpointermove=e=>{if(e.pointerId===quien)mover((e.clientX-x0)/Math.min(110,innerWidth*.16))}
@@ -155,7 +190,8 @@ final class Telefono {
     for(const k in b){const n=$(k),s=v=>{bot=v?bot|b[k]:bot&~b[k];n.classList.toggle('on',v);manda()};n.onpointerdown=e=>{n.setPointerCapture(e.pointerId);s(true)};n.onpointerup=n.onpointercancel=()=>s(false)}
     function manda(){if(vivo)w.send((-giro).toFixed(2)+','+bot)}
     setInterval(manda,60)
-    function abre(){w=new WebSocket(`ws://${location.hostname}:PUERTO/`,location.pathname.slice(1));w.onopen=()=>{vivo=1;est.textContent='Conectado: mira la pantalla del Mac'};w.onclose=()=>{vivo=0;est.textContent='Sin conexión. ¿El juego sigue abierto?';setTimeout(abre,1200)}}
+    function abre(){otro=0;w=new WebSocket(`ws://${location.hostname}:PUERTO/`,location.pathname.slice(1));w.onopen=()=>{vivo=1;est.textContent='Conectado: mira la pantalla del Mac'};w.onmessage=e=>{if(e.data==='fuera')otro=1};w.onclose=()=>{vivo=0;est.textContent=otro?'Otro teléfono está manejando. Toca aquí para volver':'Sin conexión. Si no vuelve, escanea otra vez el código';if(!otro)setTimeout(abre,1200)}}
+    est.onclick=()=>{if(otro)abre()}
     abre();document.oncontextmenu=e=>e.preventDefault();document.addEventListener('visibilitychange',()=>{if(document.hidden){quien=null;bot=0;mover(0)}})
     </script></html>
     """#

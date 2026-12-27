@@ -15,18 +15,24 @@ final class Cabeza {
 
     func prender() {
         guard sensor.isDeviceMotionAvailable else { alCambiar?("Este Mac no puede leer los AirPods."); return }
-        let permiso = CMHeadphoneMotionManager.authorizationStatus()
-        if permiso == .denied || permiso == .restricted {
-            alCambiar?("Falta el permiso: Ajustes del Sistema › Privacidad y seguridad › Movimiento y actividad física.")
-            return
-        }
+        if sinPermiso() { return }
         alCambiar?("Ponte los AirPods (Pro, Max o de 3.ª generación en adelante) y conéctalos a este Mac.")
-        sensor.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
-            guard let self, let g = m?.gravity else { return }
+        sensor.startDeviceMotionUpdates(to: .main) { [weak self] m, error in
+            guard let self else { return }
+            guard let g = m?.gravity else {
+                if !sinPermiso(), error != nil { alCambiar?("No llegan datos de los AirPods. Vuelve a conectarlos a este Mac y escoge AirPods otra vez.") }
+                return
+            }
             ahora = atan2(g.x, (g.y * g.y + g.z * g.z).squareRoot())
             cuando = ProcessInfo.processInfo.systemUptime
             if centro == nil { centro = ahora; alCambiar?("Listo. Inclina la cabeza hacia un lado para girar; el carro acelera solo. R: volver a centrar.") }
         }
+    }
+    private func sinPermiso() -> Bool {
+        let p = CMHeadphoneMotionManager.authorizationStatus()
+        guard p == .denied || p == .restricted else { return false }
+        alCambiar?("Falta el permiso: Ajustes del Sistema › Privacidad y seguridad › Movimiento y actividad física.")
+        return true
     }
     func apagar() { sensor.stopDeviceMotionUpdates(); centro = nil }
     /// La posición de ahora pasa a ser "derecho".

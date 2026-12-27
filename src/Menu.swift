@@ -14,7 +14,8 @@ final class Seleccion: ObservableObject {
     @Published var aviso = ""
     /// Siempre empieza en teclado: el teléfono y los AirPods se prenden solo cuando alguien los escoge.
     @Published var control = Control.teclado { didSet { if control != oldValue { alCambiarControl?(control) } } }
-    @Published var enlace: String?      // la página del teléfono
+    @Published var enlace: String? { didSet { if enlace != oldValue { codigo = enlace.flatMap(Seleccion.dibujar) } } }      // la página del teléfono
+    private(set) var codigo: NSImage?
     @Published var estado = ""
     var alCambiarControl: ((Control) -> Void)?
     @Published var version = 0          // sube al volver del editor, para redibujar las muestras
@@ -27,6 +28,12 @@ final class Seleccion: ObservableObject {
         dos = caja.bool(forKey: "dos")
         nivel = Nivel(rawValue: caja.integer(forKey: "nivel")) ?? .facil
         if pista == .reto && Taller.reto == nil { pista = .libre }
+    }
+    private static func dibujar(_ enlace: String) -> NSImage? {
+        let f = CIFilter.qrCodeGenerator()
+        f.message = Data(enlace.utf8)
+        guard let i = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)), let g = CIContext().createCGImage(i, from: i.extent) else { return nil }
+        return NSImage(cgImage: g, size: i.extent.size)
     }
     /// El reto de un amigo se corre en el nivel en que lo hizo.
     func nivelDe(_ t: Pista.Tipo) -> Nivel { t == .reto ? Taller.reto?.nivel ?? nivel : nivel }
@@ -58,13 +65,6 @@ struct Menu: View {
         }.buttonStyle(.plain)
     }
 
-    private func codigo(_ enlace: String) -> NSImage? {
-        let f = CIFilter.qrCodeGenerator()
-        f.message = Data(enlace.utf8)
-        guard let i = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)), let g = CIContext().createCGImage(i, from: i.extent) else { return nil }
-        return NSImage(cgImage: g, size: i.extent.size)
-    }
-
     @ViewBuilder private var conQue: some View {
         HStack(spacing: 12) {
             Text("Manejar con").font(.title2.bold())
@@ -74,7 +74,7 @@ struct Menu: View {
         }
         if s.control != .teclado {
             HStack(spacing: 14) {
-                if s.control == .telefono, let e = s.enlace, let q = codigo(e) {
+                if s.control == .telefono, let q = s.codigo {
                     Image(nsImage: q).interpolation(.none).resizable().frame(width: 132, height: 132).padding(8)
                         .background(.white, in: RoundedRectangle(cornerRadius: 10)).accessibilityLabel("Código para abrir el control en el teléfono")
                 }
