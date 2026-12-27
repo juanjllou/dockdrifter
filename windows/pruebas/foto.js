@@ -16,6 +16,10 @@ app.whenReady().then(async () => {
   const w = ventana(), js = c => w.webContents.executeJavaScript(c), foto = async n => fs.writeFileSync(path.join(fotos, n + '.png'), (await w.webContents.capturePage()).toPNG())
   w.webContents.on('console-message', e => { if (e.level === 'error' || e.level === 'warning') errores.push(e.message) })
   const tecla = (keyCode, abajo) => w.webContents.sendInputEvent({ type: abajo ? 'keyDown' : 'keyUp', keyCode })
+  const fluidez = async cuando => {
+    const n = await js(`new Promise(r => { let n = 0; const t = performance.now(), f = () => { n++; performance.now() - t < 1500 ? requestAnimationFrame(f) : r(n / 1.5) }; f() })`)
+    bien(`fluidez ${cuando}: ${Math.round(n)} cuadros por segundo`, n > 10)
+  }
   await duerme(2500)
   // Aquí se comprueba el juego, no quién tiene el foco en la máquina de pruebas.
   w.focus()
@@ -34,8 +38,7 @@ app.whenReady().then(async () => {
   bien('derrapa, echa humo y deja marca', a.humo > 0 && a.trazos > 0)
   await foto('2-libre'); escritorio('2-libre-escritorio')
   for (const k of ['Up', 'Left', 'Space']) tecla(k, false)
-  const veces = await js(`new Promise(r => { let n = 0; const t = performance.now(), f = () => { n++; performance.now() - t < 1500 ? requestAnimationFrame(f) : r(n / 1.5) }; f() })`)
-  bien(`fluidez: ${Math.round(veces)} cuadros por segundo`, veces > 10)
+  await fluidez('manejando')
   tecla('Escape', true); tecla('Escape', false); await duerme(1600)
   bien('Esc parquea y vuelve al menú', await js(`!escena && !$('menu').hidden`))
 
@@ -48,6 +51,7 @@ app.whenReady().then(async () => {
   bien('clic en el garaje: el carro se guarda y sale el menú', !w.isMinimized() && await js(`!escena && !$('menu').hidden`))
   w.blur(); await js(`$('arrancar').click()`); await duerme(2600)
   await js(`enFoco = true; seguir()`)
+  await fluidez('después de tocar el garaje')
   w.webContents.send('foco', false); await duerme(300)
   const t1 = await js(`escena.juego.autos[0].tiempo`); await duerme(500)
   bien('si trabajas en otra cosa, el que maneja solo sigue', await js(`escena.juego.autos[0].tiempo`) > t1)

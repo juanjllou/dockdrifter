@@ -56,6 +56,8 @@ ipcMain.on('renovar', () => telefono.renovar())
 ipcMain.on('contar', (_, l) => telefono.contar(l))
 ipcMain.on('salir', () => app.quit())
 
+// Sin esto, después de tocar el garaje en la barra de tareas Windows cree que la ventana sigue tapada y la dibuja a saltos.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 app.setAppUserModelId('io.github.juanjllou.dockdrifter')
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
