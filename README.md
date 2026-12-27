@@ -55,7 +55,7 @@ Al abrir, el carro maneja solo hasta que tocas una tecla. En el escritorio libre
 
 **Tu garaje:** Esc › "Abrir el garaje". Toca un carro para manejarlo, ponle estrella a tus cinco favoritos para verlos en la pantalla principal y usa el lápiz para cambiarle el nombre en tu Mac.
 
-**Con el teléfono:** Esc › Manejar con › Teléfono. Escanea el código con la cámara y el teléfono se vuelve la cabina: gira el timón con un dedo, pisa el gas o el freno con el otro, y pasa ese dedo a la palanca para derrapar sin soltar el gas. No se instala nada. El teléfono y el Mac deben estar en el mismo Wi-Fi.
+**Con el teléfono:** Esc › Manejar con › Teléfono. Escanea el código con la cámara y el teléfono se vuelve la cabina: gira el timón con el pulgar izquierdo y deja el derecho en el gas. Desliza ese pulgar hacia el lado para derrapar sin soltar el gas, o hacia abajo y al lado para frenar. No se instala nada. El teléfono y el Mac deben estar en el mismo Wi-Fi.
 
 Para no escanear otra vez, guarda la página: en iPhone, Compartir › Agregar a inicio; en Android, ⋮ › Agregar a la pantalla principal. El icono sirve cada vez que DockDrifter esté abierto en ese Mac. "Cambiar los códigos" anula todos los iconos y códigos anteriores.
 
