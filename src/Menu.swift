@@ -6,29 +6,40 @@ final class Seleccion: ObservableObject {
     private let caja = UserDefaults.standard
     @Published var carros: [String] { didSet { caja.set(carros, forKey: "carros") } }
     @Published var pista: Pista.Tipo { didSet { aviso = ""; caja.set(pista.rawValue, forKey: "pista") } }
-    @Published var dos: Bool { didSet { caja.set(dos, forKey: "dos"); if !dos { eligiendo = 0 } } }
+    @Published var jugadores: Int {
+        didSet {
+            caja.set(jugadores, forKey: "jugadores")
+            eligiendo = min(eligiendo, jugadores - 1)
+            if jugadores > 2 { control = .telefono }        // en el teclado solo caben dos
+            if jugadores != oldValue { alCambiarJugadores?() }
+        }
+    }
+    var varios: Bool { jugadores > 1 }
     @Published var nivel: Nivel { didSet { caja.set(nivel.rawValue, forKey: "nivel") } }
     @Published var garaje: Garaje { didSet { caja.set(garaje.favoritos, forKey: "favoritos"); caja.set(garaje.apodos, forKey: "apodos") } }
     @Published var verGaraje = false
     @Published var eligiendo = 0
     @Published var aviso = ""
-    /// Siempre empieza en teclado: el teléfono y la cámara se prenden solo cuando alguien los escoge.
-    @Published var control = Control.teclado { didSet { if control != oldValue { alCambiarControl?(control) } } }
-    @Published var enlace: String? { didSet { if enlace != oldValue { codigo = enlace.flatMap(Seleccion.dibujar) } } }      // la página del teléfono
-    private(set) var codigo: NSImage?
+    /// El teléfono se recuerda, para que el icono guardado en su pantalla de inicio sirva al abrir el juego. La cámara no: siempre hay que escogerla.
+    @Published var control = Control.teclado { didSet { if control != oldValue { caja.set(control == .telefono, forKey: "telefono.prendido"); alCambiarControl?(control) } } }
+    /// La página de cada jugador, su código y si ya está conectado.
+    @Published var enlaces: [String] = [] { didSet { if enlaces != oldValue { codigos = enlaces.map(Seleccion.dibujar) } } }
+    private(set) var codigos: [NSImage?] = []
+    @Published var conectados: [Bool] = []
     @Published var estado = ""
     let timon = Timon()
-    var alCambiarControl: ((Control) -> Void)?
+    var alCambiarControl: ((Control) -> Void)?, alCambiarJugadores: (() -> Void)?, renovarCodigos: (() -> Void)?
     @Published var version = 0          // sube al volver del editor, para redibujar las muestras
 
     init() {
         let c = caja.stringArray(forKey: "carros") ?? []
         garaje = Garaje(favoritos: caja.stringArray(forKey: "favoritos"), apodos: caja.dictionary(forKey: "apodos") as? [String: String] ?? [:])
-        carros = c.count == 2 ? c : ["rayo", "muscle"]
+        carros = Array(c.prefix(4)) + ["rayo", "muscle", "gt", "camioneta"].dropFirst(c.count)
         pista = Pista.Tipo(rawValue: caja.string(forKey: "pista") ?? "") ?? .libre
-        dos = caja.bool(forKey: "dos")
+        jugadores = min(max(caja.object(forKey: "jugadores") as? Int ?? (caja.bool(forKey: "dos") ? 2 : 1), 1), 4)
         nivel = Nivel(rawValue: caja.integer(forKey: "nivel")) ?? .facil
         if pista == .reto && Taller.reto == nil { pista = .libre }
+        if jugadores > 2 || caja.bool(forKey: "telefono.prendido") { control = .telefono }
     }
     private static func dibujar(_ enlace: String) -> NSImage? {
         let f = CIFilter.qrCodeGenerator()
@@ -38,7 +49,7 @@ final class Seleccion: ObservableObject {
     }
     /// El reto de un amigo se corre en el nivel en que lo hizo.
     func nivelDe(_ t: Pista.Tipo) -> Nivel { t == .reto ? Taller.reto?.nivel ?? nivel : nivel }
-    var escogidos: [Carro] { (dos ? carros : [carros[0]]).map { Carro.con(id: $0) } }
+    var escogidos: [Carro] { carros.prefix(jugadores).map { Carro.con(id: $0) } }
 }
 
 /// El giro va aparte para no redibujar todo el menú treinta veces por segundo.
@@ -57,6 +68,8 @@ struct VistaTimon: View {
 }
 
 struct Menu: View {
+    /// Lo que cabe entre la barra de menús y el Dock.
+    var alto = 2000.0
     @ObservedObject var s: Seleccion
     let pistaDe: (Pista.Tipo) -> Pista
     let arrancar: () -> Void
@@ -64,7 +77,7 @@ struct Menu: View {
     let compartir: (Pista.Tipo) -> Void
     let pegarReto: () -> Void
 
-    private func tarjeta<C: View>(_ activa: Bool, _ marca: String? = nil, _ accion: @escaping () -> Void, @ViewBuilder _ contenido: () -> C) -> some View {
+    private func tarjeta<C: View>(_ activa: Bool, _ marca: String? = nil, tono: Color = .accentColor, _ accion: @escaping () -> Void, @ViewBuilder _ contenido: () -> C) -> some View {
         Button(action: accion) {
             contenido()
                 .padding(9)
@@ -74,7 +87,7 @@ struct Menu: View {
                 .overlay(alignment: .topTrailing) {
                     if let marca {
                         Text(marca).font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.accentColor, in: Capsule()).foregroundStyle(.white).padding(5)
+                            .background(tono, in: Capsule()).foregroundStyle(.white).padding(5)
                     }
                 }
                 .contentShape(Rectangle())
@@ -85,26 +98,25 @@ struct Menu: View {
         HStack(spacing: 12) {
             Text("Manejar con").font(.title2.bold())
             Picker("", selection: $s.control) { ForEach(Control.allCases, id: \.self) { Text($0.nombre).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .pickerStyle(.segmented).labelsHidden().fixedSize().disabled(s.jugadores > 2)
+            if s.jugadores > 2 { Text("Con 3 o 4, cada uno con su teléfono. J1 y J2 también pueden usar el teclado.").font(.callout).foregroundStyle(.secondary) }
             if s.control == .teclado { Text("Teclado, tu teléfono, o las manos frente a la cámara.").font(.callout).foregroundStyle(.secondary) }
         }
         if s.control != .teclado {
             HStack(spacing: 14) {
-                if s.control == .telefono, let q = s.codigo {
-                    Image(nsImage: q).interpolation(.none).resizable().frame(width: 132, height: 132).padding(8)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 10)).accessibilityLabel("Código para abrir el control en el teléfono")
-                }
+                if s.control == .telefono { ForEach(Array(s.codigos.enumerated()), id: \.offset) { i, q in codigo(i, q) } }
                 if s.control == .manos { VistaTimon(t: s.timon) }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(s.estado).font(.callout.bold()).fixedSize(horizontal: false, vertical: true)
-                    if s.dos { Text("Maneja el jugador 2.").font(.callout).foregroundStyle(.secondary) }
+                    if s.varios, s.control == .manos { Text("Maneja el jugador 2.").font(.callout).foregroundStyle(.secondary) }
                     if s.control == .manos {
                         Text("Agarra lo que quieras: el estuche de los AirPods, un plato, un cuaderno, o nada. La cámara solo mira mientras juegas; no guarda ni envía la imagen.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     if s.control == .telefono {
-                        Text("No instala nada en el teléfono y no sale a internet. En redes de oficina o colegio puede estar bloqueado: usa la zona Wi-Fi de tu teléfono.")
+                        Text("El teléfono y el Mac van en el mismo Wi-Fi. Guarda la página en la pantalla de inicio y la próxima vez solo tocas el icono. Si el Wi-Fi de la oficina o el colegio no deja, usa la zona Wi-Fi del teléfono.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Button("Cambiar los códigos") { s.renovarCodigos?() }.controlSize(.small).help("Los códigos y los iconos guardados de antes dejan de servir")
                     }
                 }
                 Spacer(minLength: 0)
@@ -112,9 +124,29 @@ struct Menu: View {
         }
     }
 
+    /// El código de un jugador, con su color. Al conectarse queda un visto en vez del código.
+    private func codigo(_ i: Int, _ q: NSImage?) -> some View {
+        let color = Color(nsColor: color(Arte.deJugador[i])), listo = s.conectados.indices.contains(i) && s.conectados[i], lado = s.varios ? 112.0 : 132.0
+        return VStack(spacing: 5) {
+            ZStack {
+                if let q { Image(nsImage: q).interpolation(.none).resizable().opacity(listo ? 0.12 : 1) }
+                if listo { Image(systemName: "checkmark.circle.fill").font(.system(size: 50)).foregroundStyle(color) }
+            }
+            .frame(width: lado, height: lado).padding(7).background(.white, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(s.varios ? color : .clear, lineWidth: 3))
+            if s.varios { Text("Jugador \(i + 1)").font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 2).background(color, in: Capsule()).foregroundStyle(.white) }
+        }.accessibilityElement(children: .ignore).accessibilityLabel("Jugador \(i + 1): " + (listo ? "teléfono conectado" : "código para abrir el control en el teléfono"))
+    }
+
+    /// La marca lleva el color del jugador; si dos escogen el mismo carro, el del sistema.
+    private func tono(_ id: String) -> Color {
+        let quienes = (0..<s.jugadores).filter { s.carros[$0] == id }
+        return quienes.count == 1 ? Color(nsColor: color(Arte.deJugador[quienes[0]])) : .accentColor
+    }
+
     private func marca(_ id: String) -> String? {
-        guard s.dos else { return nil }
-        let quienes = [0, 1].filter { s.carros[$0] == id }.map { "J\($0 + 1)" }
+        guard s.varios else { return nil }
+        let quienes = (0..<s.jugadores).filter { s.carros[$0] == id }.map { "J\($0 + 1)" }
         return quienes.isEmpty ? nil : quienes.joined(separator: " ")
     }
 
@@ -136,26 +168,23 @@ struct Menu: View {
         }.frame(height: 72).id("\(t.rawValue)-\(s.version)")
     }
 
-    var body: some View {
+    private var opciones: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("Escoge tu carro").font(.title2.bold())
                 Button("Abrir el garaje (\(Carro.todos.count) carros)…") { s.verGaraje = true }
                 Spacer()
-                Picker("", selection: $s.dos) {
-                    Text("1 jugador").tag(false)
-                    Text("2 jugadores").tag(true)
-                }.pickerStyle(.segmented).fixedSize()
+                Text("Jugadores").foregroundStyle(.secondary)
+                Picker("", selection: $s.jugadores) { ForEach(1..<5) { Text("\($0)").tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            if s.dos {
+            if s.varios {
                 Picker("", selection: $s.eligiendo) {
-                    Text("Jugador 1 · flechas").tag(0)
-                    Text("Jugador 2 · WASD").tag(1)
+                    ForEach(0..<s.jugadores, id: \.self) { i in Text("Jugador \(i + 1): " + s.garaje.nombre(Carro.con(id: s.carros[i]))).tag(i) }
                 }.pickerStyle(.segmented).labelsHidden()
             }
             HStack(spacing: 9) {
-                ForEach(s.garaje.fila(s.dos ? s.carros : [s.carros[0]]), id: \.id) { c in
-                    tarjeta(s.carros[s.eligiendo] == c.id, marca(c.id), { s.carros[s.eligiendo] = c.id }) {
+                ForEach(s.garaje.fila(Array(s.carros.prefix(s.jugadores))), id: \.id) { c in
+                    tarjeta(s.carros[s.eligiendo] == c.id, marca(c.id), tono: tono(c.id), { s.carros[s.eligiendo] = c.id }) {
                         VStack(spacing: 3) {
                             Image(nsImage: Arte.retrato(c)).resizable().scaledToFit().frame(height: 62)
                             Text(s.garaje.nombre(c)).font(.callout.bold()).lineLimit(1).minimumScaleFactor(0.7)
@@ -191,15 +220,27 @@ struct Menu: View {
                 Button("Pegar reto", action: pegarReto).help("Copia el mensaje de tu amigo y toca aquí")
                 Spacer()
             }
+        }.padding(.horizontal, 22).padding(.top, 22)
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            // En una pantalla pequeña las opciones se deslizan y Arrancar queda siempre a la vista.
+            ViewThatFits(in: .vertical) {
+                opciones
+                ScrollView { opciones }
+            }
             HStack {
                 Text(s.aviso).foregroundStyle(.orange)
                 Spacer()
-                Text(s.dos ? "J1: flechas y Shift derecho · J2: WASD y Shift izquierdo" : "Flechas o WASD · Espacio: freno de mano").foregroundStyle(.secondary)
+                Text(s.varios ? "J1: flechas y Shift derecho · J2: WASD y Shift izquierdo" : "Flechas o WASD · Espacio: freno de mano").foregroundStyle(.secondary)
                 Button("Arrancar", action: arrancar).buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
             }
+            .padding(.horizontal, 22)
         }
-        .padding(22)
+        .padding(.bottom, 22)
         .frame(width: 860)
+        .frame(maxHeight: alto)
         .sheet(isPresented: $s.verGaraje) { TodosLosCarros(s: s) }
     }
 }

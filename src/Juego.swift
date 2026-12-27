@@ -440,7 +440,7 @@ struct Auto {
     }
 }
 
-/// Todo lo que pasa en la pantalla: uno o dos carros, la pista y los objetos.
+/// Todo lo que pasa en la pantalla: de uno a cuatro carros, la pista y los objetos.
 struct Juego {
     let pista: Pista
     private let salida: Punto, rumbo: Double
@@ -456,7 +456,10 @@ struct Juego {
         self.rumbo = rumbo
         self.objetos = objetos
         objetosIniciales = objetos
-        // Dos carros salen lado a lado.
+        // Los carros salen lado a lado, y juntos se corren si el garaje queda contra una esquina.
+        let mitad = Double(carros.count - 1) * 40 + 30
+        func cabe(_ v: Double, _ largo: Double, _ cuanto: Double) -> Double { cuanto < 0.5 || largo < mitad * 2 ? v : min(max(v, mitad), largo - mitad) }
+        let salida = Punto(x: cabe(salida.x, pista.ancho, abs(sin(rumbo))), y: cabe(salida.y, pista.alto, abs(cos(rumbo))))
         autos = carros.enumerated().map { i, c in
             let corrido = (Double(i) - Double(carros.count - 1) / 2) * 80
             return Auto(carro: c, salida: Punto(x: salida.x + sin(rumbo) * corrido, y: salida.y - cos(rumbo) * corrido), rumbo: rumbo, nivel: nivel)
@@ -464,8 +467,9 @@ struct Juego {
     }
 
     /// Alguien paró su carro en el puesto del garaje. Pasar rápido por encima no cuenta, ni el piloto automático.
+    /// Con tres o cuatro jugadores solo cuenta el primero: que nadie acabe la carrera de los demás sin querer.
     func parqueado(en puesto: Punto) -> Bool {
-        autos.contains { !$0.piloto && $0.tiempo > 3 && $0.velocidad < 130 && $0.punto.distancia(puesto) < 52 }
+        (autos.count > 2 ? autos[..<1] : autos[...]).contains { !$0.piloto && $0.tiempo > 3 && $0.velocidad < 130 && $0.punto.distancia(puesto) < 52 }
     }
 
     /// Todos vuelven al Dock y los conos a su puesto.
@@ -486,7 +490,7 @@ struct Juego {
             autos[i].paso(dt, pista)
             if !autos[i].saliendo { tocarObjetos(i) }
         }
-        if autos.count == 2 && !autos[0].saliendo { chocarEntreCarros() }
+        for i in autos.indices { for k in autos.indices where k > i && !autos[i].saliendo && !autos[k].saliendo { chocar(i, k) } }
         for k in objetos.indices where objetos[k].vx != 0 || objetos[k].vy != 0 {
             objetos[k].x += objetos[k].vx * dt
             objetos[k].y += objetos[k].vy * dt
@@ -520,12 +524,12 @@ struct Juego {
         }
     }
 
-    private mutating func chocarEntreCarros() {
-        let d = max(autos[0].punto.distancia(autos[1].punto), 0.001), junto = Auto.radio * 2
+    private mutating func chocar(_ a: Int, _ b: Int) {
+        let d = max(autos[a].punto.distancia(autos[b].punto), 0.001), junto = Auto.radio * 2
         guard d < junto else { return }
-        let nx = (autos[0].x - autos[1].x) / d, ny = (autos[0].y - autos[1].y) / d
-        let acercan = (autos[0].vx - autos[1].vx) * nx + (autos[0].vy - autos[1].vy) * ny
-        for (i, signo) in [(0, 1.0), (1, -1.0)] {
+        let nx = (autos[a].x - autos[b].x) / d, ny = (autos[a].y - autos[b].y) / d
+        let acercan = (autos[a].vx - autos[b].vx) * nx + (autos[a].vy - autos[b].vy) * ny
+        for (i, signo) in [(a, 1.0), (b, -1.0)] {
             autos[i].x += nx * signo * (junto - d) / 2
             autos[i].y += ny * signo * (junto - d) / 2
             if acercan < 0 {

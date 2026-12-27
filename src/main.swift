@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
@@ -14,6 +15,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var teclas = Set<UInt16>()
     private let telefono = Telefono(), volante = Volante()
     private var parqueando = false
+    private var cambios: AnyCancellable?, fichas: [String: Ficha] = [:], turno = 0
     private var activada = 0.0              // cuándo volvió la app al frente
     private var mouseEnDock: Double?        // donde se hizo clic en el icono: de ahí sale el carro
 
@@ -28,14 +30,21 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.title = "DockDrifter"
         menu.isReleasedWhenClosed = false
         menu.delegate = self
-        menu.contentViewController = NSHostingController(rootView: Menu(s: seleccion, pistaDe: { [unowned self] in self.pista($0) },
+        menu.contentViewController = NSHostingController(rootView: Menu(alto: pantalla.visibleFrame.height - 30, s: seleccion, pistaDe: { [unowned self] in self.pista($0) },
                                                                        arrancar: { [unowned self] in self.jugar() },
                                                                        editar: { [unowned self] in self.editar($0) },
                                                                        compartir: { [unowned self] in self.compartir($0) },
                                                                        pegarReto: { [unowned self] in self.pegarReto() }))
         menu.center()
         seleccion.alCambiarControl = { [unowned self] in self.usar($0) }
-        telefono.alCambiar = { [unowned self] in self.seleccion.enlace = $0; self.seleccion.estado = $1 }
+        telefono.alCambiar = { [unowned self] in (seleccion.enlaces, seleccion.conectados, seleccion.estado) = (telefono.enlaces, telefono.conectados, $0) }
+        telefono.ficha = { [unowned self] in ficha($0) }
+        telefono.jugadores(seleccion.jugadores)
+        seleccion.alCambiarJugadores = { [unowned self] in telefono.jugadores(seleccion.jugadores) }
+        seleccion.renovarCodigos = { [unowned self] in telefono.renovar() }
+        // Los teléfonos muestran el carro y el nombre que se escogen aquí.
+        cambios = seleccion.$carros.map { _ in () }.merge(with: seleccion.$garaje.map { _ in () }).receive(on: RunLoop.main).sink { [unowned self] in telefono.presentar() }
+        if seleccion.control == .telefono { usar(.telefono) }
         volante.alCambiar = { [unowned self] in self.seleccion.estado = $0 }
         volante.alGirar = { [unowned self] in self.seleccion.timon.giro = $0 }
         jugar()
@@ -44,11 +53,28 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func usar(_ c: Control) {
         telefono.apagar()
         volante.apagar()
-        (seleccion.enlace, seleccion.estado) = (nil, "")
+        (seleccion.enlaces, seleccion.conectados, seleccion.estado) = ([], [], "")
         switch c {
         case .teclado: break
         case .telefono: telefono.prender()
         case .manos: volante.prender()
+        }
+    }
+
+    private func ficha(_ i: Int) -> Ficha {
+        let c = Carro.con(id: seleccion.carros[i]), llave = "\(i) \(c.id)"
+        var f = fichas[llave] ?? Arte.ficha(c, nombre: "", color: Arte.deJugador[i])
+        fichas[llave] = f
+        f.nombre = seleccion.garaje.nombre(c)
+        return f
+    }
+
+    /// Diez veces por segundo, cada teléfono recibe lo de su carro.
+    private func contar(_ j: Juego) {
+        turno += 1
+        guard seleccion.control == .telefono, turno % 6 == 0 else { return }
+        for (i, a) in j.autos.enumerated() {
+            telefono.contar(i, velocidad: a.velocidad, derrapa: a.derrapando, vuelta: a.crono.inicio.map { Cronometro.texto(a.tiempo - $0) } ?? "", mejor: a.crono.mejor.map(Cronometro.texto) ?? "")
         }
     }
 
@@ -194,9 +220,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func ayuda(_ e: Escena) {
         let manejo: String
         switch seleccion.control {
-        case .teclado: manejo = seleccion.dos ? "J1: flechas + Shift derecho   ·   J2: WASD + Shift izquierdo" : "Flechas o WASD: manejar   ·   Espacio: freno de mano"
-        case .telefono: manejo = seleccion.dos ? "J1: teclado   ·   J2: teléfono" : "Maneja con tu teléfono"
-        case .manos: manejo = seleccion.dos ? "J1: teclado   ·   J2: volante de aire" : "Gira las manos para doblar   ·   A fondo: derrapa   ·   Suelta: frena"
+        case .teclado: manejo = seleccion.varios ? "J1: flechas + Shift derecho   ·   J2: WASD + Shift izquierdo" : "Flechas o WASD: manejar   ·   Espacio: freno de mano"
+        case .telefono: manejo = seleccion.varios ? "Cada uno con su teléfono   ·   J1: flechas   ·   J2: WASD" : "Maneja con tu teléfono"
+        case .manos: manejo = seleccion.varios ? "J1: teclado   ·   J2: volante de aire" : "Gira las manos para doblar   ·   A fondo: derrapa   ·   Suelta: frena"
         }
         let v = NSHostingView(rootView: Text(manejo + "   ·   P: que maneje solo   ·   R: reiniciar   ·   Parquea en la P (o Esc): cambiar de carro")
             .font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
@@ -223,6 +249,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ultimo = r.timestamp
         guard let e = escena else { return }
         e.paso(dt, mandos())
+        contar(e.juego)
         if NSApp.isActive {
             total?.ignoresMouseEvents = mouseSobreElDock()
             if e.juego.parqueado(en: puesto()) { parquear() }
@@ -234,8 +261,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         func hay(_ c: UInt16...) -> Bool { c.contains { teclas.contains($0) } }
         let flechas = Mando(giro: (hay(123) ? 1 : 0) - (hay(124) ? 1 : 0), acelerar: hay(126), frenar: hay(125), frenoDeMano: hay(60))
         let wasd = Mando(giro: (hay(0) ? 1 : 0) - (hay(2) ? 1 : 0), acelerar: hay(13), frenar: hay(1), frenoDeMano: hay(56))
-        let otro = (seleccion.control == .telefono ? telefono.mando : seleccion.control == .manos ? volante.mando : nil) ?? Mando()
-        if seleccion.dos { return [flechas, seleccion.control == .teclado ? wasd : wasd.junto(otro)] }
+        if seleccion.varios {
+            let deTecla = [flechas, wasd]
+            return (0..<seleccion.jugadores).map { i in
+                let m = i < 2 ? deTecla[i] : Mando()
+                let otro = seleccion.control == .telefono ? telefono.mando(i) : seleccion.control == .manos && i == 1 ? volante.mando : nil
+                return otro.map(m.junto) ?? m
+            }
+        }
+        let otro = (seleccion.control == .telefono ? telefono.mando(0) : seleccion.control == .manos ? volante.mando : nil) ?? Mando()
         let m = Mando(giro: min(max(flechas.giro + wasd.giro, -1), 1), acelerar: flechas.acelerar || wasd.acelerar,
                       frenar: flechas.frenar || wasd.frenar, frenoDeMano: hay(49, 56, 60))
         // Con solo teclado no se usa `junto`: ahí gas y freno a la vez siguen contando los dos, como siempre.

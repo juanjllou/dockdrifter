@@ -89,7 +89,8 @@ enum Peticion {
         guard n.count == 4, n.allSatisfy({ (0...255).contains($0) }) else { return false }
         return n[0] == 10 || (n[0] == 172 && (16...31).contains(n[1])) || (n[0] == 192 && n[1] == 168)
     }
-    /// 128 bits al azar, nuevos cada vez que se prende el control del teléfono.
+    static func esClave(_ s: String) -> Bool { s.utf8.count == 32 && s.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) } }
+    /// 128 bits al azar: uno por jugador.
     static func clave() -> String {
         var g = SystemRandomNumberGenerator()
         return (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255, using: &g)) }.joined()

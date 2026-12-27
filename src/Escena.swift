@@ -61,7 +61,7 @@ final class Escena: NSView {
     let fondo = CALayer()                   // oscurece el escritorio mientras se juega
     private let capaMarcas = CALayer(), capaObjetos = CALayer(), capaHumo = CALayer()
     private var carros: [CapasDeCarro] = [], objetos: [CALayer] = [], humo: [CALayer] = []
-    private var trazos: [Trazo?] = []
+    private var trazos: [Trazo?] = [], globos: [CATextLayer] = []
     private let tablero = CATextLayer()
     private var anotadas: [Double?] = [], turnoTablero = 0, fiesta = 0.0
     private let imagenHumo = Arte.halo(0xF2F2F5, 0.75)
@@ -138,6 +138,23 @@ final class Escena: NSView {
         capaHumo.frame = bounds
         raiz.addSublayer(capaHumo)
         for c in carros { raiz.addSublayer(c.todo) }
+        // Con varios jugadores cada carro lleva su número y su color, los mismos del teléfono.
+        if juego.autos.count > 1 {
+            for i in juego.autos.indices {
+                let g = CATextLayer()
+                g.string = "\(i + 1)"
+                g.font = NSFont.systemFont(ofSize: 15, weight: .heavy)
+                g.fontSize = 15
+                g.alignmentMode = .center
+                g.contentsScale = 2
+                g.bounds = CGRect(x: 0, y: 0, width: 22, height: 22)
+                g.cornerRadius = 11
+                g.backgroundColor = color(Arte.deJugador[i % 4]).cgColor
+                g.foregroundColor = .white
+                raiz.addSublayer(g)
+                globos.append(g)
+            }
+        }
         trazos = juego.autos.map { _ in nil }
         anotadas = trazos.map { _ in nil }
         if !juego.pista.centro.isEmpty {
@@ -185,6 +202,7 @@ final class Escena: NSView {
         CATransaction.setAnimationDuration(0.55)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
         CATransaction.setCompletionBlock(fin)
+        for g in globos { g.opacity = 0 }
         for (c, a) in zip(carros, juego.autos) {
             let t = CATransform3DScale(CATransform3DMakeRotation(a.rumbo, 0, 0, 1), 0.25, 0.25, 1)
             for l in [c.todo, c.sombra] { l.position = CGPoint(x: p.x, y: p.y); l.transform = t }
@@ -195,7 +213,7 @@ final class Escena: NSView {
 
     /// Los carros no se ven hasta que la puerta del garaje está arriba.
     var adentro = false {
-        didSet { for c in carros { c.todo.isHidden = adentro; c.sombra.isHidden = adentro } }
+        didSet { for c in carros { c.todo.isHidden = adentro; c.sombra.isHidden = adentro }; for g in globos { g.isHidden = adentro } }
     }
 
     func reiniciar() {
@@ -215,12 +233,12 @@ final class Escena: NSView {
         guard turnoTablero % 3 == 1 else { return }
         let record = Taller.record(juego.pista.tipo, juego.nivel)?.tiempo, meta = juego.pista.tipo == .reto ? Taller.reto?.tiempo : nil
         let lineas = juego.autos.enumerated().map { i, a -> String in
-            var t = juego.autos.count == 2 ? "J\(i + 1)  " : ""
-            if a.piloto { return t + "Toca una tecla para correr contra el reloj" }
+            var t = juego.autos.count > 1 ? "J\(i + 1)  " : ""
+            if a.piloto { return t + (juego.autos.count > 1 ? "Maneja solo hasta que aceleres" : "Toca una tecla para correr contra el reloj") }
             if a.trompo { return t + "¡Trompo!" }
             t += a.crono.inicio.map { Cronometro.texto(a.tiempo - $0) } ?? "Cruza la meta para empezar"
             if let u = a.crono.ultima { t += "   última " + Cronometro.texto(u) }
-            if juego.autos.count == 2 { return t }
+            if juego.autos.count > 1 { return t }
             if let record { t += "   mejor " + Cronometro.texto(record) }
             if let meta { t += "   reto " + Cronometro.texto(meta) }
             return t
@@ -242,6 +260,7 @@ final class Escena: NSView {
         CATransaction.setDisableActions(true)
         for (i, a) in juego.autos.enumerated() {
             carros[i].mover(a)
+            if i < globos.count { globos[i].position = CGPoint(x: a.x, y: a.y + 52); globos[i].isHidden = adentro }
             marcar(i, a.ruedas)
         }
         for (l, o) in zip(objetos, juego.objetos) {

@@ -298,6 +298,22 @@ let rumboAntes = conVolante.autos[0].rumbo
 correr(&conVolante, 1)
 comprobar(conVolante.autos[0].rumbo < rumboAntes - 0.3 && conVolante.autos[0].velocidad > 150, "con el volante a la derecha el carro acelera y dobla a la derecha")
 
+// Cuatro jugadores.
+let mesa = Pista(.libre, ancho: 1440, alto: 900, piso: 80, techo: 30, trazo: [])
+var cuatro = Juego(carros: ["rayo", "gt", "copa", "potro"].map(Carro.con(id:)), pista: mesa, salida: Punto(x: 720, y: 30))
+comprobar(cuatro.autos.count == 4 && Set(cuatro.autos.map { Int($0.x) }).count == 4, "cuatro carros salen lado a lado")
+for i in 0..<4 { cuatro.autos[i].piloto = false; cuatro.autos[i].mando = Mando(giro: i < 2 ? -0.4 : 0.4, acelerar: true) }
+var juntos = Double.infinity
+for _ in 0..<900 { cuatro.avanzar(1.0 / 60); for i in 0..<4 { for k in (i + 1)..<4 where !cuatro.autos[i].saliendo { juntos = min(juntos, cuatro.autos[i].punto.distancia(cuatro.autos[k].punto)) } } }
+comprobar(juntos > 30 && juntos < 60, "los cuatro se chocan y ninguno se mete en otro (\(Int(juntos)))")
+var quieta = cuatro
+for i in 0..<4 { quieta.autos[i].mando = Mando() }
+for _ in 0..<600 { quieta.avanzar(1.0 / 60) }
+comprobar(quieta.parqueado(en: quieta.autos[0].punto) && !quieta.parqueado(en: quieta.autos[0].punto.distancia(quieta.autos[3].punto) > 60 ? quieta.autos[3].punto : Punto(x: -900, y: -900)), "con cuatro, solo el primer jugador acaba la carrera al parquear")
+let esquina = Juego(carros: ["rayo", "gt", "copa", "potro"].map(Carro.con(id:)), pista: mesa, salida: Punto(x: 25, y: 40), rumbo: 0)
+comprobar(esquina.autos.allSatisfy { $0.y > 20 && $0.y < 880 && $0.x == 25 }, "con el Dock a un lado, los cuatro salen dentro de la pantalla")
+comprobar(Peticion.esClave(Peticion.clave()) && ["", "abc", String(repeating: "g", count: 32), String(repeating: "A", count: 32), String(repeating: "0", count: 33)].allSatisfy { !Peticion.esClave($0) }, "una clave guardada con basura no se usa")
+
 // El piloto se zafa de un bloqueo en la mitad de la pista.
 let bloqueos = [Objeto(tipo: .barrera, x: 1000, y: 700), Objeto(tipo: .llantas, x: 500, y: 300), Objeto(tipo: .barrera, x: 300, y: 600, rumbo: 1.57)]
 var z = nuevo(.ovalo, [Carro.todos[0]], bloqueos), quieto = 0, peor = 0

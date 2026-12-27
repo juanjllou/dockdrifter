@@ -5,7 +5,7 @@ Quien abre esta carpeta casi siempre es una persona que no programa. Habla en su
 - **Instalar:** sigue los pasos de `PROMPT.md`.
 - **Algo falla:** usa la tabla "Si algo no funciona" de `README.md`.
 - **Cambiar algo:** haz el cambio más pequeño posible, corre `./compilar.sh pruebas` y luego `./compilar.sh instalar`.
-- No uses `sudo` ni cambies ajustes del Mac. No agregues internet, permisos ni librerías. El control del teléfono solo atiende la red privada y siempre con la clave del QR: no lo debilites. La cámara solo se prende al escoger el volante de aire, y ninguna imagen se guarda, se muestra ni se envía.
+- No uses `sudo` ni cambies ajustes del Mac. No agregues internet, permisos ni librerías. El control del teléfono solo atiende la red privada y siempre con la clave del QR de cada jugador: no lo debilites. La página (`src/Pagina.swift`) va completa en un texto, sin archivos de afuera. La cámara solo se prende al escoger el volante de aire, y ninguna imagen se guarda, se muestra ni se envía.
 
 ## Agregar un carro
 Es lo que más piden. Son dos sitios, con el mismo `id`:

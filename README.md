@@ -10,8 +10,8 @@ Un garaje en el Dock de tu Mac. Lo tocas, se abre la puerta y sale un carrito qu
 - **Toda la pantalla** es la pista, o corres en un óvalo, un ocho o una montaña.
 - **Dibuja tu propia pista** con el mouse y ponle conos, llantas, barreras y turbos.
 - **Tres niveles:** Fácil derrapa solo; en Medio sueltas la cola tú; en Pro hay que contravolantear, o trompo.
-- **Con teclado, teléfono o las manos:** el teléfono se vuelve el timón, o agarras cualquier cosa como un volante frente a la cámara.
-- **Dos jugadores**, tiempos por vuelta y retos para mandarle a un amigo.
+- **Con teclado, teléfono o las manos:** el teléfono se vuelve una cabina con timón, pedales y freno de mano, o agarras cualquier cosa como un volante frente a la cámara.
+- **Hasta cuatro jugadores**, cada uno con su teléfono, tiempos por vuelta y retos para mandarle a un amigo.
 - **¿Quieres otro carro?** Pídeselo a Claude con tus palabras.
 
 ## Instalar con Claude Code
@@ -55,11 +55,13 @@ Al abrir, el carro maneja solo hasta que tocas una tecla. No hay paredes: si sal
 
 **Tu garaje:** Esc › "Abrir el garaje". Toca un carro para manejarlo, ponle estrella a tus cinco favoritos para verlos en la pantalla principal y usa el lápiz para cambiarle el nombre en tu Mac.
 
-**Con el teléfono:** Esc › Manejar con › Teléfono. Escanea el código con la cámara y el navegador del teléfono se vuelve el timón: arrastra para girar, y gas, freno y derrape con el otro dedo. No se instala nada. El teléfono y el Mac deben estar en el mismo Wi-Fi.
+**Con el teléfono:** Esc › Manejar con › Teléfono. Escanea el código con la cámara y el teléfono se vuelve la cabina: gira el timón con un dedo, pisa el gas o el freno con el otro, y pasa ese dedo a la palanca para derrapar sin soltar el gas. No se instala nada. El teléfono y el Mac deben estar en el mismo Wi-Fi.
+
+Para no escanear otra vez, guarda la página: en iPhone, Compartir › Agregar a inicio; en Android, ⋮ › Agregar a la pantalla principal. El icono sirve cada vez que DockDrifter esté abierto en ese Mac. "Cambiar los códigos" anula todos los iconos y códigos anteriores.
 
 **Con el volante de aire:** Esc › Manejar con › Volante de aire. Agarra algo con las dos manos frente a la cámara (el estuche de los AirPods, un plato, un cuaderno, o nada) y gíralo como un timón. El carro acelera solo; gira a fondo para derrapar y suelta para frenar. Funciona mejor con buena luz y las dos manos a la vista.
 
-**Dos jugadores:** J1 flechas y Shift derecho; J2 WASD y Shift izquierdo, el teléfono o el volante de aire.
+**De dos a cuatro jugadores:** escoge cuántos arriba a la derecha y un carro para cada uno. Con Teléfono sale un código por jugador, del mismo color que el número sobre su carro. J1 también maneja con flechas y Shift derecho; J2, con WASD y Shift izquierdo, o el volante de aire si son dos.
 
 **Tu pista:** Esc › "Dibuja la tuya". Se dibuja con el mouse y se cierra sola al soltar. Los conos salen volando, las llantas y las barreras frenan. Un clic sobre algo puesto lo gira.
 
@@ -86,7 +88,7 @@ Abre Claude Code en la carpeta `~/DockDrifter` y dile, por ejemplo: "agrega un c
 
 No se conecta a internet y no tiene cuentas, publicidad ni estadísticas. Solo guarda en tu Mac tus tiempos, tu pista, tus favoritos y lo último que escogiste.
 
-- **Teléfono:** solo mientras escoges "Teléfono", el juego abre una página en tu red privada, protegida por una clave nueva cada vez que va dentro del código QR. No compartas ese código. La conexión no va cifrada: alguien que ya esté espiando tu misma red podría, como mucho, mover el carrito.
+- **Teléfono:** solo mientras escoges "Teléfono", el juego abre una página en tu red privada, protegida por una clave distinta para cada jugador, que va dentro de su código QR. La clave se guarda en tu Mac para que el icono del teléfono siga sirviendo; "Cambiar los códigos" la reemplaza. Si lo último que usaste fue el teléfono, la página se abre al abrir el juego. No compartas esos códigos. La conexión no va cifrada: alguien que ya esté espiando tu misma red podría, como mucho, mover el carrito.
 - **Volante de aire:** macOS te pide permiso de cámara, solo si lo escoges. Cada imagen se mira en la memoria de tu Mac para encontrar las manos: no se muestra, no se guarda y no sale. La cámara se apaga cuando cambias de app o de control.
 
  Si lo instalas o lo cambias con Claude Code, lo que escribas y lo que Claude lea lo procesa Anthropic según [sus condiciones de privacidad](https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training).
@@ -101,11 +103,11 @@ Ciérralo con ⌘Q y borra `DockDrifter` de la carpeta Aplicaciones de tu usuari
 
 ## Código
 
-Swift, sin librerías. `src/Juego.swift` es la física y las pistas; `src/Dibujo.swift`, todo el arte, hecho con formas propias; `src/Escena.swift`, la ventana transparente; `src/Editor.swift` y `src/Menu.swift`, dibujar la pista y escoger. `src/Garaje.swift`, los favoritos y los nombres; `src/Control.swift`, `src/Telefono.swift` y `src/Volante.swift`, el teléfono y el volante de aire. Las pruebas están en `pruebas/`.
+Swift, sin librerías. `src/Juego.swift` es la física y las pistas; `src/Dibujo.swift`, todo el arte, hecho con formas propias; `src/Escena.swift`, la ventana transparente; `src/Editor.swift` y `src/Menu.swift`, dibujar la pista y escoger. `src/Garaje.swift`, los favoritos y los nombres; `src/Control.swift`, `src/Telefono.swift`, `src/Pagina.swift` y `src/Volante.swift`, el teléfono, su cabina y el volante de aire. Las pruebas están en `pruebas/`.
 
 ## English
 
-A garage in your Mac's Dock. Click it, the door opens and a little car drifts over everything you have open. Twelve cars, three driving levels, tracks you draw with the mouse, cones, two players, lap times. Drive with the keyboard, with your phone (scan a QR code, nothing to install) or by turning anything you hold like a steering wheel in front of the camera. Free and open source. It never connects to the internet.
+A garage in your Mac's Dock. Click it, the door opens and a little car drifts over everything you have open. Twelve cars, three driving levels, tracks you draw with the mouse, cones, up to four players, lap times. Drive with the keyboard, with your phone (scan a QR code and get a cockpit with a wheel, pedals and a handbrake; save it to your home screen, nothing to install) or by turning anything you hold like a steering wheel in front of the camera. Free and open source. It never connects to the internet.
 
 **Install with Claude Code:** paste `https://github.com/juanjllou/dockdrifter` and say yes. **By hand** (macOS 14+, Apple's command line tools): run the three commands under "Instalar a mano". The game's menus are in Spanish; ask Claude Code to translate them, or to add the car you want.
 

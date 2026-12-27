@@ -113,6 +113,8 @@ private let trajes: [String: Traje] = [
 
 enum Arte {
     static let lienzo = (ancho: 124.0, alto: 68.0)
+    /// El color de cada jugador, en la pantalla y en su teléfono.
+    static let deJugador = [0x2F8BFF, 0xFF4D4D, 0x22B866, 0xF0A500]
 
     private static func carroceria(_ c: Carro) {
         let t = trajes[c.id] ?? trajes["rayo"]!
@@ -593,6 +595,19 @@ enum Arte {
     }
 
     /// `puerta`: 0 cerrada, 1 arriba. `salio`: 0 parqueado, 1 ya se fue. Sin carro = garaje vacío.
+    /// Para el teléfono: el carro visto desde arriba y el icono de la pantalla de inicio (180 puntos, sin esquinas transparentes).
+    static func ficha(_ c: Carro, nombre: String, color hex: Int) -> Ficha {
+        func png(_ g: CGImage) -> Data { NSBitmapImageRep(cgImage: g).representation(using: .png, properties: [:]) ?? Data() }
+        let r = retrato(c), g = garaje(c, puerta: 1)
+        return Ficha(nombre: nombre, color: String(format: "#%06x", hex),
+                     carro: png(imagen(r.size.width, r.size.height, escala: 3) { r.draw(in: NSRect(origin: .zero, size: r.size)) }),
+                     icono: png(imagen(180, 180, escala: 1) {
+                         color(0x2A3040).setFill()
+                         NSRect(x: 0, y: 0, width: 180, height: 180).fill()
+                         g.draw(in: NSRect(x: -9, y: -9, width: 198, height: 198))
+                     }))
+    }
+
     static func garaje(_ c: Carro?, puerta: Double, salio: Double = 0) -> NSImage {
         let g = imagen(128, 128, escala: 2) {
             let marco = caja(6, 6, 116, 116, 27)
