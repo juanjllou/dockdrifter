@@ -13,7 +13,7 @@ Un garaje en el Dock. Al tocarlo se abre la puerta, sale el carro y maneja por t
 | Espacio (o Shift) | derrapar más |
 | P | que maneje solo |
 | R | reiniciar: carros al Dock y conos a su puesto |
-| Esc | escoger carro, pista y jugadores |
+| Parar en la P, Esc o clic en el garaje | guardar el carro y escoger otro, la pista o los jugadores |
 | ⌘Q | salir |
 
 Al abrir, el carro maneja solo hasta que tocas una tecla. No hay paredes: si sales por un lado de la pantalla, entras por el otro.

@@ -12,6 +12,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let icono = NSImageView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
     private var puerta: Timer?
     private var teclas = Set<UInt16>()
+    private var parqueando = false
+    private var activada = 0.0              // cuándo volvió la app al frente
     private var mouseEnDock: Double?        // donde se hizo clic en el icono: de ahí sale el carro
 
     private var pantalla: NSScreen { NSScreen.screens.first ?? NSScreen.main! }
@@ -73,6 +75,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func cerrarTotal() {
         reloj?.invalidate()
         reloj = nil
+        parqueando = false
         escena = nil
         teclas.removeAll()
         barra?.orderOut(nil)
@@ -102,13 +105,42 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return (Punto(x: mouseEnDock ?? f.width / 2, y: 30), .pi / 2)
     }
 
+    /// El puesto pintado en la pantalla, justo afuera del garaje.
+    private func puesto() -> Punto {
+        let (p, rumbo) = salida(), v = pantalla.visibleFrame, f = pantalla.frame
+        if rumbo == 0 { return Punto(x: v.minX - f.minX + 62, y: p.y) }
+        if rumbo == .pi { return Punto(x: v.maxX - f.minX - 62, y: p.y) }
+        return Punto(x: p.x, y: max(v.minY - f.minY, 0) + 62)
+    }
+
+    /// Sobre el Dock los clics pasan de largo: así se puede tocar el garaje mientras se juega.
+    private func mouseSobreElDock() -> Bool {
+        let f = pantalla.frame, v = pantalla.visibleFrame, m = NSEvent.mouseLocation
+        if v.minX - f.minX > 5 { return m.x < v.minX }
+        if f.maxX - v.maxX > 5 { return m.x > v.maxX }
+        return m.y < f.minY + (v.minY - f.minY > 5 ? v.minY - f.minY : 90)
+    }
+
+    /// El carro entra al garaje, se cierra la puerta y se escoge otro.
+    private func parquear() {
+        guard let e = escena, !parqueando else { return }
+        if e.adentro { mostrarMenu(); return }
+        parqueando = true
+        reloj?.invalidate()
+        reloj = nil
+        e.guardar(en: salida().0) { [weak self, weak e] in
+            guard let self, let e, self.escena === e else { return }
+            self.mostrarMenu()
+        }
+    }
+
     // MARK: Jugar
 
     private func jugar() {
         cerrarTotal()
         menu.orderOut(nil)
         let p = pista(seleccion.pista), (desde, rumbo) = salida()
-        let e = Escena(Juego(carros: seleccion.escogidos, pista: p, objetos: Taller.objetos(p.tipo, p.ancho, p.alto), salida: desde, rumbo: rumbo))
+        let e = Escena(Juego(carros: seleccion.escogidos, pista: p, objetos: Taller.objetos(p.tipo, p.ancho, p.alto), salida: desde, rumbo: rumbo), puesto: puesto(), rumbo: rumbo)
         e.alTeclear = { [weak self] in self?.tecla($0, $1) }
         let w = VentanaTotal(pantalla, vista: e, recibeMouse: true)
         escena = e
@@ -141,7 +173,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func ayuda(_ e: Escena) {
         let manejo = seleccion.dos ? "J1: flechas + Shift derecho   ·   J2: WASD + Shift izquierdo" : "Flechas o WASD: manejar   ·   Espacio: más derrape"
-        let v = NSHostingView(rootView: Text(manejo + "   ·   P: que maneje solo   ·   R: reiniciar   ·   Esc: cambiar carro o pista")
+        let v = NSHostingView(rootView: Text(manejo + "   ·   P: que maneje solo   ·   R: reiniciar   ·   Parquea en la P (o Esc): cambiar de carro")
             .font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
             .padding(.horizontal, 18).padding(.vertical, 10).background(.black.opacity(0.65), in: Capsule()).fixedSize())
         v.setFrameSize(v.fittingSize)
@@ -153,7 +185,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func arrancarReloj() {
-        guard reloj == nil, let e = escena, !e.adentro else { return }
+        guard reloj == nil, !parqueando, let e = escena, !e.adentro else { return }
         ultimo = 0
         let r = e.displayLink(target: self, selector: #selector(cuadro(_:)))
         r.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
@@ -164,7 +196,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func cuadro(_ r: CADisplayLink) {
         let dt = ultimo == 0 ? 1.0 / 60 : min(r.timestamp - ultimo, 1.0 / 20)     // un tirón del sistema no teletransporta el carro
         ultimo = r.timestamp
-        escena?.paso(dt, mandos())
+        guard let e = escena else { return }
+        e.paso(dt, mandos())
+        if NSApp.isActive {
+            total?.ignoresMouseEvents = mouseSobreElDock()
+            if e.juego.parqueado(en: puesto()) { parquear() }
+        }
     }
 
     // Teclas físicas: A=0 S=1 D=2 W=13, flechas 123-126, espacio 49, Shift 56/60.
@@ -181,7 +218,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard abajo else { teclas.remove(codigo); return }
         teclas.insert(codigo)
         switch codigo {
-        case 53: mostrarMenu()                  // Esc
+        case 53: parquear()                     // Esc
         case 15: escena?.reiniciar()            // R
         case 35: escena?.alternarPiloto()       // P
         default: break
@@ -218,6 +255,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: Foco y cierre
 
     func applicationDidBecomeActive(_ n: Notification) {
+        activada = ProcessInfo.processInfo.systemUptime
         total?.makeKey()
         escena?.alphaValue = 1
         escena?.modoJuego(true)
@@ -237,7 +275,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
         recordarIcono()
-        if total == nil { jugar() }             // clic en el garaje: se abre y a manejar
+        // Clic en el garaje: si está cerrado se abre y a manejar; si estás manejando, el carro se guarda.
+        if total == nil { jugar() } else if escena != nil, ProcessInfo.processInfo.systemUptime - activada > 0.6 { parquear() }
         return false
     }
 

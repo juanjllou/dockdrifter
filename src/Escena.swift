@@ -96,7 +96,7 @@ final class Escena: NSView {
         }
     }
 
-    init(_ juego: Juego) {
+    init(_ juego: Juego, puesto: Punto? = nil, rumbo: Double = .pi / 2) {
         self.juego = juego
         super.init(frame: NSRect(x: 0, y: 0, width: juego.pista.ancho, height: juego.pista.alto))
         wantsLayer = true
@@ -110,6 +110,14 @@ final class Escena: NSView {
             l.frame = bounds
             l.contents = Arte.imagenDePista(juego.pista)
             l.opacity = 0.9
+            raiz.addSublayer(l)
+        }
+        if let puesto {
+            let l = CALayer()
+            l.contents = Arte.puesto()
+            l.bounds = CGRect(x: 0, y: 0, width: 76, height: 112)
+            l.position = CGPoint(x: puesto.x, y: puesto.y)
+            l.transform = CATransform3DMakeRotation(rumbo - .pi / 2, 0, 0, 1)
             raiz.addSublayer(l)
         }
         for l in [capaMarcas, capaObjetos] { l.frame = bounds; raiz.addSublayer(l) }
@@ -155,6 +163,20 @@ final class Escena: NSView {
         }
         juego.avanzar(dt)
         pintar()
+    }
+
+    /// Los carros se meten al garaje: van al icono del Dock y se achican.
+    func guardar(en p: Punto, fin: @escaping () -> Void) {
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.55)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+        CATransaction.setCompletionBlock(fin)
+        for (c, a) in zip(carros, juego.autos) {
+            let t = CATransform3DScale(CATransform3DMakeRotation(a.rumbo, 0, 0, 1), 0.25, 0.25, 1)
+            for l in [c.todo, c.sombra] { l.position = CGPoint(x: p.x, y: p.y); l.transform = t }
+        }
+        fondo.opacity = 0
+        CATransaction.commit()
     }
 
     /// Los carros no se ven hasta que la puerta del garaje está arriba.

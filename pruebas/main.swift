@@ -132,6 +132,19 @@ dos.autos[1].mando = Mando(giro: 0.5, acelerar: true)
 correr(&dos, 3) { pegados = pegados || $0.autos[0].punto.distancia($0.autos[1].punto) < Auto.radio * 1.7 }
 comprobar(!pegados, "los carros chocan, no se atraviesan")
 
+// Parquear.
+var g = aMano()
+let puesto = Punto(x: g.autos[0].x, y: g.autos[0].y)
+correr(&g, 0.1)
+comprobar(!g.parqueado(en: puesto), "recién salido no cuenta como parqueado")
+correr(&g, 9)
+let quietoEn = g.autos[0].punto
+comprobar(g.parqueado(en: quietoEn) && !g.parqueado(en: Punto(x: quietoEn.x + 90, y: quietoEn.y)), "parar en el puesto lo parquea; al lado no")
+g.autos[0].mando = Mando(acelerar: true)
+var conto = false
+correr(&g, 1.5) { if $0.autos[0].velocidad > 200 { conto = conto || $0.parqueado(en: $0.autos[0].punto) } }
+comprobar(!conto, "pasar rápido por el puesto no lo parquea")
+
 // El piloto se zafa de un bloqueo en la mitad de la pista.
 let bloqueos = [Objeto(tipo: .barrera, x: 1000, y: 700), Objeto(tipo: .llantas, x: 500, y: 300), Objeto(tipo: .barrera, x: 300, y: 600, rumbo: 1.57)]
 var z = nuevo(.ovalo, [Carro.todos[0]], bloqueos), quieto = 0, peor = 0

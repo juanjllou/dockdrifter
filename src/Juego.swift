@@ -370,6 +370,11 @@ struct Juego {
         }
     }
 
+    /// Alguien paró su carro en el puesto del garaje. Pasar rápido por encima no cuenta, ni el piloto automático.
+    func parqueado(en puesto: Punto) -> Bool {
+        autos.contains { !$0.piloto && $0.tiempo > 3 && $0.velocidad < 130 && $0.punto.distancia(puesto) < 52 }
+    }
+
     /// Todos vuelven al Dock y los conos a su puesto.
     mutating func reiniciar() {
         let pilotos = autos.map(\.piloto)

@@ -350,6 +350,22 @@ enum Arte {
 
     static func imagenDePista(_ p: Pista) -> CGImage { imagen(p.ancho, p.alto) { pista(p) } }
 
+    static func puesto() -> CGImage {
+        imagen(76, 112) {
+            color(0x15171C, 0.55).setFill()
+            caja(2, 2, 72, 108, 10).fill()
+            color(0xFFD43A).setStroke()
+            let l = NSBezierPath()
+            l.move(to: NSPoint(x: 5, y: 106)); l.line(to: NSPoint(x: 5, y: 5))
+            l.move(to: NSPoint(x: 71, y: 106)); l.line(to: NSPoint(x: 71, y: 5))
+            l.lineWidth = 4
+            l.lineCapStyle = .round
+            l.stroke()
+            let p = NSAttributedString(string: "P", attributes: [.font: NSFont.systemFont(ofSize: 44, weight: .heavy), .foregroundColor: color(0xFFD43A)])
+            p.draw(at: NSPoint(x: 38 - p.size().width / 2, y: 56 - p.size().height / 2))
+        }
+    }
+
     // MARK: - Icono del Dock: el garaje
 
     /// El carro visto de frente, parado en el garaje. `luces` de 0 a 1.
