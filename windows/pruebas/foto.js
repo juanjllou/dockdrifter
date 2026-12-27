@@ -1,0 +1,78 @@
+// Abre el juego de verdad, lo maneja con el teclado y con un teléfono de mentira, y guarda fotos en fotos/. Se corre con `npm run foto`.
+const { app } = require('electron'), fs = require('fs'), os = require('os'), path = require('path'), { execFileSync } = require('child_process'), WebSocket = require('ws')
+const fotos = path.join(__dirname, '..', 'fotos'), duerme = ms => new Promise(r => setTimeout(r, ms))
+fs.mkdirSync(fotos, { recursive: true })
+app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'dd-foto-')))
+const { ventana, telefono } = require('../main.js'), errores = [], reporte = []
+const listo = setTimeout(() => { console.log('FALLA: se demoró demasiado', reporte); app.exit(1) }, 100000)
+const bien = (que, si) => { reporte.push((si ? 'ok ' : 'FALLA ') + que); console.log(reporte.at(-1)) }
+/** La pantalla entera, con el escritorio debajo: solo así se ve si la ventana es transparente. */
+function escritorio(n) {
+  if (process.platform !== 'win32') return
+  execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save('${path.join(fotos, n + '.png')}')`])
+}
+app.whenReady().then(async () => {
+  while (!ventana()) await duerme(50)
+  const w = ventana(), js = c => w.webContents.executeJavaScript(c), foto = async n => fs.writeFileSync(path.join(fotos, n + '.png'), (await w.webContents.capturePage()).toPNG())
+  w.webContents.on('console-message', e => { if (e.level === 'error' || e.level === 'warning') errores.push(e.message) })
+  const tecla = (keyCode, abajo) => w.webContents.sendInputEvent({ type: abajo ? 'keyDown' : 'keyUp', keyCode })
+  await duerme(2500)
+  // Aquí se comprueba el juego, no quién tiene el foco en la máquina de pruebas.
+  w.focus()
+  bien('el menú se ve con 12 carros y 11 pistas', await js(`!$('menu').hidden && $('carros').children.length === 12 && $('pistas').children.length === 11`))
+  bien('Arrancar queda a la vista', await js(`(r => r.bottom <= innerHeight && r.top > 0)($('arrancar').getBoundingClientRect())`))
+  await foto('1-menu'); escritorio('1-menu-escritorio')
+
+  await js(`$('arrancar').click()`)
+  await duerme(3000)
+  await js(`enFoco = true; seguir()`)
+  bien('el carro sale solo del garaje', await js(`!!escena && !escena.adentro && escena.juego.autos[0].tiempo > .5`))
+  const x0 = await js(`[escena.juego.autos[0].x, escena.juego.autos[0].y]`)
+  tecla('Up', true); await duerme(900); tecla('Left', true); tecla('Space', true); await duerme(700)
+  const a = await js(`(a => ({ x: a.x, y: a.y, piloto: a.piloto, v: a.velocidad, humo: a.humo.length, trazos: escena.trazos.length }))(escena.juego.autos[0])`)
+  bien('con el teclado maneja la persona: ' + JSON.stringify(a), !a.piloto && a.v > 100 && Math.hypot(a.x - x0[0], a.y - x0[1]) > 30)
+  bien('derrapa, echa humo y deja marca', a.humo > 0 && a.trazos > 0)
+  await foto('2-libre'); escritorio('2-libre-escritorio')
+  for (const k of ['Up', 'Left', 'Space']) tecla(k, false)
+  const veces = await js(`new Promise(r => { let n = 0; const t = performance.now(), f = () => { n++; performance.now() - t < 1500 ? requestAnimationFrame(f) : r(n / 1.5) }; f() })`)
+  bien(`fluidez: ${Math.round(veces)} cuadros por segundo`, veces > 10)
+  tecla('Escape', true); tecla('Escape', false); await duerme(1600)
+  bien('Esc parquea y vuelve al menú', await js(`!escena && !$('menu').hidden`))
+
+  await js(`cambiar({ pista: 'premio', nivel: 0 }); $('arrancar').click()`)
+  await duerme(2600)
+  await js(`enFoco = true; seguir()`)
+  tecla('Up', true)
+  await js(`(async () => { for (let i = 0; i < 4000 && escena.juego.autos[0].crono.ultima === null; i++) { const a = escena.juego.autos[0]; a.piloto = false; a.mando = DD.Mando({ acelerar: true }); escena.juego.avanzar(1 / 60) } })()`)
+  await duerme(500)
+  await foto('3-pista'); escritorio('3-pista-escritorio')
+  tecla('Up', false)
+  bien('una vuelta en fácil queda guardada: ' + await js(`$('tablero').textContent`), await js(`record('premio')?.tiempo > 5`))
+  await js(`verMenu(); $('retar').click()`)
+  await duerme(300)
+  await js(`$('pegar').click()`)
+  await duerme(400)
+  bien('retar y pegar el reto: ' + await js(`$('aviso').textContent`), await js(`s.pista === 'reto' && $('pistas').children.length === 12`))
+
+  telefono().donde = () => '127.0.0.1'
+  await js(`cambiar({ jugadores: 4, pista: 'bota' })`)
+  await duerme(1500)
+  bien('cuatro códigos QR', await js(`$('codigos').querySelectorAll('figure img').length === 4`))
+  await foto('4-telefonos')
+  const u = new URL(telefono().enlaces[2]), c = new WebSocket(`ws://${u.host}/`, u.pathname.slice(1))
+  let dice = 0
+  c.on('open', () => c.send(u.pathname.slice(1)))
+  c.on('message', d => { if ('v' in JSON.parse(d)) dice++ })
+  await js(`$('arrancar').click()`)
+  await duerme(2600)
+  await js(`enFoco = true; seguir()`)
+  const m = setInterval(() => c.readyState === 1 && c.send('0.10,1'), 60)
+  await duerme(1500)
+  bien('el teléfono del jugador 3 maneja su carro y nada más', await js(`JSON.stringify(escena.juego.autos.map(a => a.piloto)) === '[true,true,false,true]'`))
+  bien('el tablero llega al teléfono', dice > 3)
+  await foto('5-cuatro')
+  clearInterval(m); c.terminate()
+  bien('sin errores en la página ' + errores.join(' | '), !errores.length)
+  clearTimeout(listo)
+  app.exit(reporte.some(r => r.startsWith('FALLA')) ? 1 : 0)
+}).catch(e => { console.log('FALLA', e); app.exit(1) })

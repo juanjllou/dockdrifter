@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>DockDrifter</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<link rel="stylesheet" href="estilo.css"></head>
+<body>
+<div id="juego" hidden>
+  <div id="sombra"></div><canvas id="piso"></canvas><canvas id="lienzo"></canvas>
+  <img id="garaje" alt="" hidden><div id="tablero" hidden></div><div id="ayuda" hidden></div>
+</div>
+<main id="menu">
+  <header><img src="arte/app.png" alt=""><h1>DockDrifter</h1><span id="aviso" role="status"></span><button id="salir" title="Cerrar el juego" aria-label="Cerrar el juego">✕</button></header>
+  <div id="opciones">
+    <section><h2>Escoge tu carro</h2><div class="fila"><span>Jugadores</span><div class="segmentos" id="jugadores"></div><div class="segmentos" id="quien"></div></div><div id="carros"></div></section>
+    <section class="fila"><h2>Nivel</h2><div class="segmentos" id="nivel"></div><small id="niveldice"></small></section>
+    <section><div class="fila"><h2>Manejar con</h2><div class="segmentos" id="control"></div><small id="controldice"></small></div><div id="codigos" hidden></div></section>
+    <section><div class="fila"><h2>Escoge dónde</h2><span class="hueco"></span><span>Los choques</span><div class="segmentos" id="suman"></div></div><div id="pistas"></div>
+      <div class="fila"><button id="retar">Retar a un amigo</button><button id="pegar">Pegar reto</button><small>El reto lleva tu mejor vuelta y la pista. También sirve con amigos en Mac.</small></div></section>
+  </div>
+  <footer><small id="teclas"></small><button id="arrancar">Arrancar</button></footer>
+</main>
+<script src="juego.js"></script><script src="escena.js"></script><script src="interfaz.js"></script>
+</body></html>
