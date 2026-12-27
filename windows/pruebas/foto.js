@@ -39,6 +39,23 @@ app.whenReady().then(async () => {
   tecla('Escape', true); tecla('Escape', false); await duerme(1600)
   bien('Esc parquea y vuelve al menú', await js(`!escena && !$('menu').hidden`))
 
+  // Lo que hace un clic en el garaje de la barra de tareas mientras se maneja.
+  await js(`$('arrancar').click()`)
+  await duerme(2600)
+  await js(`enFoco = true; seguir()`)
+  w.minimize()
+  await duerme(2200)
+  bien('clic en el garaje: el carro se guarda y sale el menú', !w.isMinimized() && await js(`!escena && !$('menu').hidden`))
+  w.blur(); await js(`$('arrancar').click()`); await duerme(2600)
+  await js(`enFoco = true; seguir()`)
+  w.webContents.send('foco', false); await duerme(300)
+  const t1 = await js(`escena.juego.autos[0].tiempo`); await duerme(500)
+  bien('si trabajas en otra cosa, el que maneja solo sigue', await js(`escena.juego.autos[0].tiempo`) > t1)
+  await js(`escena.juego.autos[0].piloto = false`); w.webContents.send('foco', false); await duerme(200)
+  const t2 = await js(`escena.juego.autos[0].tiempo`); await duerme(400)
+  bien('y si lo manejabas tú, se pausa', await js(`escena.juego.autos[0].tiempo`) === t2)
+  await js(`enFoco = true; verMenu()`)
+
   await js(`cambiar({ pista: 'premio', nivel: 0 }); $('arrancar').click()`)
   await duerme(2600)
   await js(`enFoco = true; seguir()`)

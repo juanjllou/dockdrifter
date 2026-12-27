@@ -2,7 +2,7 @@
 
 Por [@soy.zima](https://www.instagram.com/soy.zima/). [English below](#english).
 
-Un garaje en el Dock de tu Mac. Lo tocas, se abre la puerta y sale un carrito que derrapa por encima de todo lo que tienes abierto. Para un descanso entre tarea y tarea. Gratis y de código abierto.
+Un garaje en el Dock de tu Mac o en la barra de tareas de Windows. Lo tocas, se abre la puerta y sale un carrito que derrapa por encima de todo lo que tienes abierto. Para un descanso entre tarea y tarea. Gratis y de código abierto.
 
 ![Demostración animada: el garaje se abre y el carro sale a derrapar por la pantalla](arte/demo.gif)
 
@@ -14,7 +14,17 @@ Un garaje en el Dock de tu Mac. Lo tocas, se abre la puerta y sale un carrito qu
 - **Hasta cuatro jugadores**, cada uno con su teléfono, tiempos por vuelta y retos para mandarle a un amigo.
 - **¿Quieres otro carro?** Pídeselo a Claude con tus palabras.
 
-## Instalar con Claude Code
+## Windows
+
+1. Descarga [DockDrifter-Windows.exe](https://github.com/juanjllou/dockdrifter/releases/latest/download/DockDrifter-Windows.exe) (118 MB).
+2. Ábrelo. Se instala solo y se abre.
+3. Si sale "Windows protegió su PC", toca **Más información › Ejecutar de todas formas**. Sale porque el juego es nuevo y no pagamos una firma digital. El código está aquí a la vista, en la carpeta `windows/`, y GitHub arma y prueba el instalador [en público](https://github.com/juanjllou/dockdrifter/actions/workflows/windows.yml).
+
+Se maneja igual: flechas o WASD, Espacio para el freno de mano, Esc para volver al menú. Con dos jugadores en el teclado, J1 derrapa con Enter y J2 con Q. Para usar el teléfono, toca **Permitir** cuando Windows pregunte por la red. Para dejar el garaje fijo: clic derecho en su icono › Anclar a la barra de tareas.
+
+Es la primera versión para Windows 10 y 11, de 64 bits. Trae los doce carros, las diez pistas, los tres niveles, los choques, los retos y hasta cuatro teléfonos. Dibujar pistas, poner conos, cambiar nombres y el volante de aire todavía son solo de Mac. Para quitarlo: Configuración › Aplicaciones › DockDrifter › Desinstalar.
+
+## Instalar en Mac con Claude Code
 
 Copia este enlace, pégalo en Claude Code en tu Mac y presiona Enter. Nada más.
 
@@ -26,9 +36,9 @@ https://github.com/juanjllou/dockdrifter
 
 ### Para Claude Code
 
-Si alguien te pasa solo este enlace, lo más probable es que quiera instalar DockDrifter en su Mac y que no sepa programar. Pregúntale solo eso, en una frase y sin lista de opciones: si quiere que lo instales. Si dice que sí, sigue los pasos de [PROMPT.md](https://raw.githubusercontent.com/juanjllou/dockdrifter/main/PROMPT.md), uno por uno y con palabras simples, en su idioma.
+Si estás en Windows, no compiles nada: sigue la sección "Windows" de arriba con la persona. En Mac: si alguien te pasa solo este enlace, lo más probable es que quiera instalar DockDrifter y que no sepa programar. Pregúntale solo eso, en una frase y sin lista de opciones: si quiere que lo instales. Si dice que sí, sigue los pasos de [PROMPT.md](https://raw.githubusercontent.com/juanjllou/dockdrifter/main/PROMPT.md), uno por uno y con palabras simples, en su idioma.
 
-## Instalar a mano
+## Instalar a mano en Mac
 
 Necesitas macOS 14 o más nuevo y las herramientas de Apple (`xcode-select --install`). No hace falta Xcode. En la app Terminal:
 
@@ -95,7 +105,7 @@ No se conecta a internet y no tiene cuentas, publicidad ni estadísticas. Solo g
 
 ## Límites conocidos
 
-Es experimental. Lo hemos probado en un MacBook Air con el Dock abajo; en otros Macs y con el Dock a un lado debería funcionar, pero no lo hemos comprobado.
+Es experimental. Lo hemos probado en un MacBook Air con el Dock abajo; en otros Macs y con el Dock a un lado debería funcionar, pero no lo hemos comprobado. La versión de Windows se prueba en cada cambio en una máquina Windows de GitHub; todavía no la hemos probado en muchos computadores de verdad.
 
 ## Desinstalar
 
@@ -103,13 +113,15 @@ Ciérralo con ⌘Q y borra `DockDrifter` de la carpeta Aplicaciones de tu usuari
 
 ## Código
 
-Swift, sin librerías. `src/Juego.swift` es la física; `src/Pistas.swift`, las pistas que trae y tu biblioteca; `src/Dibujo.swift`, todo el arte, hecho con formas propias; `src/Escena.swift`, la ventana transparente; `src/Editor.swift` y `src/Menu.swift`, dibujar la pista y escoger. `src/Garaje.swift`, los favoritos y los nombres; `src/Control.swift`, `src/Telefono.swift`, `src/Pagina.swift` y `src/Volante.swift`, el teléfono, su cabina y el volante de aire. Las pruebas están en `pruebas/`.
+**Windows:** Electron, en `windows/`. `juego.js` es la misma física del Mac y `pruebas/igual.js` compara las dos, carro por carro; `mac/exportar.sh` saca del código de Mac los dibujos y la página del teléfono.
+
+**Mac:** Swift, sin librerías. `src/Juego.swift` es la física; `src/Pistas.swift`, las pistas que trae y tu biblioteca; `src/Dibujo.swift`, todo el arte, hecho con formas propias; `src/Escena.swift`, la ventana transparente; `src/Editor.swift` y `src/Menu.swift`, dibujar la pista y escoger. `src/Garaje.swift`, los favoritos y los nombres; `src/Control.swift`, `src/Telefono.swift`, `src/Pagina.swift` y `src/Volante.swift`, el teléfono, su cabina y el volante de aire. Las pruebas están en `pruebas/`.
 
 ## English
 
-A garage in your Mac's Dock. Click it, the door opens and a little car drifts over everything you have open. Twelve cars, three driving levels, tracks you draw with the mouse, cones, up to four players, lap times. Drive with the keyboard, with your phone (scan a QR code and get a cockpit with a wheel, pedals and a handbrake; save it to your home screen, nothing to install) or by turning anything you hold like a steering wheel in front of the camera. Free and open source. It never connects to the internet.
+A garage in your Mac's Dock or Windows taskbar. Click it, the door opens and a little car drifts over everything you have open. Twelve cars, three driving levels, tracks you draw with the mouse, cones, up to four players, lap times. Drive with the keyboard, with your phone (scan a QR code and get a cockpit with a wheel, pedals and a handbrake; save it to your home screen, nothing to install) or by turning anything you hold like a steering wheel in front of the camera. Free and open source. It never connects to the internet.
 
-**Install with Claude Code:** paste `https://github.com/juanjllou/dockdrifter` and say yes. **By hand** (macOS 14+, Apple's command line tools): run the three commands under "Instalar a mano". The game's menus are in Spanish; ask Claude Code to translate them, or to add the car you want.
+**Install with Claude Code:** paste `https://github.com/juanjllou/dockdrifter` and say yes. **By hand** (macOS 14+, Apple's command line tools): run the three commands under "Instalar a mano en Mac". **Windows 10/11:** download [DockDrifter-Windows.exe](https://github.com/juanjllou/dockdrifter/releases/latest/download/DockDrifter-Windows.exe) and open it; if SmartScreen warns, choose More info › Run anyway (it is not code-signed). Drawing tracks and camera steering are Mac only for now. The game's menus are in Spanish; ask Claude Code to translate them, or to add the car you want.
 
 Drive with the arrows or WASD, handbrake with Space, Esc to park and pick another car, track or level.
 
