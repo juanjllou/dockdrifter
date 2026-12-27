@@ -1,207 +1,449 @@
 import AppKit
 
 // Todo el arte es propio y hecho con formas: sin logos ni imágenes de terceros.
+// Cada cosa se dibuja una vez como imagen; en el juego solo se mueve (lo hace la tarjeta gráfica).
 
-private func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> NSColor {
-    NSColor(srgbRed: r, green: g, blue: b, alpha: a)
+func color(_ hex: Int, _ a: CGFloat = 1) -> NSColor {
+    NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: a)
 }
 
 private func caja(_ x: Double, _ y: Double, _ ancho: Double, _ alto: Double, _ radio: Double) -> NSBezierPath {
     NSBezierPath(roundedRect: NSRect(x: x, y: y, width: ancho, height: alto), xRadius: radio, yRadius: radio)
 }
 
-private func poligono(_ puntos: [(Double, Double)]) -> NSBezierPath {
-    let p = NSBezierPath()
-    p.move(to: NSPoint(x: puntos[0].0, y: puntos[0].1))
-    for q in puntos.dropFirst() { p.line(to: NSPoint(x: q.0, y: q.1)) }
-    p.close()
-    return p
+private func circulo(_ x: Double, _ y: Double, _ r: Double) -> NSBezierPath {
+    NSBezierPath(ovalIn: NSRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
 }
 
-enum Dibujo {
-    /// Cupé azul visto desde arriba, mirando hacia +x, centrado en (0,0). Mide unos 46 x 24.
-    static func carro(giro: Double) {
-        // Llantas; las delanteras giran con el mando.
-        color(0.05, 0.05, 0.06).setFill()
-        for lado in [-1.0, 1.0] {
-            caja(-17, lado * 10 - 3, 10, 6, 2).fill()
-            NSGraphicsContext.saveGraphicsState()
-            let t = NSAffineTransform()
-            t.translateX(by: 13, yBy: CGFloat(lado * 10))
-            t.rotate(byRadians: CGFloat(giro * 0.4))
-            t.concat()
-            caja(-5, -3, 10, 6, 2).fill()
-            NSGraphicsContext.restoreGraphicsState()
-        }
+/// Curva cerrada y suave por mitad: se da el lado de arriba (de cola a nariz) y se refleja.
+private func silueta(_ arriba: [(Double, Double)], _ dureza: Double = 0.72) -> NSBezierPath {
+    let p = arriba + arriba.reversed().map { ($0.0, -$0.1) }
+    let n = p.count, camino = NSBezierPath()
+    func medio(_ a: (Double, Double), _ b: (Double, Double)) -> NSPoint { NSPoint(x: (a.0 + b.0) / 2, y: (a.1 + b.1) / 2) }
+    camino.move(to: medio(p[n - 1], p[0]))
+    for i in 0..<n {
+        let q = NSPoint(x: p[i].0, y: p[i].1), fin = medio(p[i], p[(i + 1) % n]), ini = camino.currentPoint
+        camino.curve(to: fin, controlPoint1: NSPoint(x: ini.x + (q.x - ini.x) * dureza, y: ini.y + (q.y - ini.y) * dureza),
+                     controlPoint2: NSPoint(x: fin.x + (q.x - fin.x) * dureza, y: fin.y + (q.y - fin.y) * dureza))
+    }
+    camino.close()
+    return camino
+}
 
-        // Carrocería: nariz chata, guardafangos anchos y cola cuadrada.
-        let cuerpo = poligono([(-22, -10), (-17, -11.5), (-7, -10), (5, -10), (10, -11.5), (18, -11), (23, -7),
-                               (23, 7), (18, 11), (10, 11.5), (5, 10), (-7, 10), (-17, 11.5), (-22, 10)])
-        color(0.02, 0.28, 0.86).setFill()
-        cuerpo.fill()
-        color(0.01, 0.10, 0.40).setStroke()
-        cuerpo.lineWidth = 1
-        cuerpo.stroke()
+func imagen(_ ancho: Double, _ alto: Double, escala: Double = 2, _ dibujar: () -> Void) -> CGImage {
+    let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(ancho * escala), pixelsHigh: Int(alto * escala), bitsPerSample: 8,
+                             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    r.size = NSSize(width: ancho, height: alto)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: r)
+    dibujar()
+    NSGraphicsContext.restoreGraphicsState()
+    return r.cgImage!
+}
 
-        // Capó largo con dos nervios.
-        color(0.35, 0.62, 1.0).setStroke()
-        for lado in [-1.0, 1.0] {
-            let n = NSBezierPath()
-            n.move(to: NSPoint(x: 8, y: lado * 5))
-            n.line(to: NSPoint(x: 20, y: lado * 3.5))
-            n.lineWidth = 0.9
-            n.stroke()
-        }
+private func centrado(_ x: Double, _ y: Double, _ dibujar: () -> Void) {
+    NSGraphicsContext.saveGraphicsState()
+    let t = NSAffineTransform()
+    t.translateX(by: x, yBy: y)
+    t.concat()
+    dibujar()
+    NSGraphicsContext.restoreGraphicsState()
+}
 
-        // Cabina: vidrios oscuros y techo azul.
-        color(0.04, 0.07, 0.13).setFill()
-        poligono([(-12, -7), (7, -8.5), (7, 8.5), (-12, 7)]).fill()
-        color(0.04, 0.36, 0.95).setFill()
-        caja(-8, -6.5, 10, 13, 2.5).fill()
+// MARK: - Carros
+
+/// Lo que cambia de un carro a otro. Todos miran hacia +x y miden unos 96 x 44.
+private struct Traje {
+    var pintura: Int, sombra: Int, brillo: Int
+    var cuerpo: [(Double, Double)]          // mitad de la silueta, de la cola a la nariz
+    var cabina: (Double, Double)            // dónde empieza y termina el vidrio
+    var techo: Int
+    var capo: Int?
+    var rayas: Int?
+    var aleron: Int                         // 0 nada, 1 bajo, 2 alto
+    var stopsRedondos: Bool
+    var toma: Bool                          // toma de aire en el capó
+    var motorAtras = false
+    var dureza = 0.72                       // 1 = esquinas cuadradas
+}
+
+private let trajes: [String: Traje] = [
+    "skyline": Traje(pintura: 0x1450E0, sombra: 0x07267A, brillo: 0x6FA0FF,
+                     cuerpo: [(-49, 19), (-34, 23), (-16, 20.5), (8, 20.5), (24, 23), (42, 21), (49, 14)],
+                     cabina: (-27, 14), techo: 0x1A5BF0, capo: nil, rayas: nil, aleron: 2, stopsRedondos: true, toma: false, dureza: 0.95),
+    "panda": Traje(pintura: 0xF1F2F4, sombra: 0x9AA0A8, brillo: 0xFFFFFF,
+                   cuerpo: [(-46, 18), (-32, 20), (0, 19.5), (26, 20), (42, 18.5), (47, 15)],
+                   cabina: (-30, 11), techo: 0xF1F2F4, capo: 0x17181B, rayas: nil, aleron: 0, stopsRedondos: false, toma: false, dureza: 0.98),
+    "turbo": Traje(pintura: 0xFF7A12, sombra: 0xA63C00, brillo: 0xFFC27A,
+                   cuerpo: [(-48, 17), (-33, 24), (-14, 21), (8, 20), (26, 23), (43, 17), (50, 8)],
+                   cabina: (-24, 13), techo: 0xFF861F, capo: nil, rayas: nil, aleron: 2, stopsRedondos: true, toma: true),
+    "muscle": Traje(pintura: 0xD3151F, sombra: 0x6E0610, brillo: 0xFF6B70,
+                    cuerpo: [(-49, 20), (-32, 22.5), (-10, 21), (14, 21), (32, 22), (47, 20), (50, 15)],
+                    cabina: (-32, 4), techo: 0xD3151F, capo: nil, rayas: 0xF6F3EA, aleron: 1, stopsRedondos: false, toma: true, dureza: 0.9),
+    "super": Traje(pintura: 0xFFD400, sombra: 0xA87E00, brillo: 0xFFF3A0,
+                   cuerpo: [(-48, 20), (-32, 25), (-10, 21), (12, 20), (28, 22), (43, 15), (52, 5)],
+                   cabina: (-12, 22), techo: 0x1A1A1C, capo: nil, rayas: nil, aleron: 1, stopsRedondos: false, toma: false, motorAtras: true),
+]
+
+enum Arte {
+    static let lienzo = (ancho: 124.0, alto: 68.0)
+
+    private static func carroceria(_ c: Carro) {
+        let t = trajes[c.id] ?? trajes["skyline"]!
+        let cuerpo = silueta(t.cuerpo, t.dureza)
 
         // Espejos.
-        color(0.02, 0.28, 0.86).setFill()
-        caja(4, -13.5, 4, 3, 1).fill()
-        caja(4, 10.5, 4, 3, 1).fill()
+        color(t.sombra).setFill()
+        for s in [-1.0, 1.0] { caja(t.cabina.1 - 5, s * 23.5 - 2.5, 7, 5, 2).fill() }
 
-        // Alerón trasero alto con sus dos soportes.
-        color(0.01, 0.10, 0.40).setFill()
-        caja(-21, -6, 4, 2, 0).fill()
-        caja(-21, 4, 4, 2, 0).fill()
-        color(0.03, 0.22, 0.70).setFill()
-        caja(-23.5, -12, 5, 24, 1.5).fill()
+        // Lámina: oscura en los bordes, clara en el centro, como si le diera la luz de arriba.
+        NSGradient(colors: [color(t.sombra), color(t.pintura), color(t.pintura), color(t.sombra)],
+                   atLocations: [0, 0.2, 0.8, 1], colorSpace: .sRGB)!.draw(in: cuerpo, angle: 90)
+        NSGraphicsContext.saveGraphicsState()
+        cuerpo.addClip()
+        if let capo = t.capo {
+            color(capo).setFill()
+            caja(t.cabina.1 - 2, -17, 34, 34, 5).fill()
+        }
+        if let rayas = t.rayas {
+            color(rayas).setFill()
+            for y in [-7.5, 2.5] { NSRect(x: -52, y: y, width: 104, height: 5).fill() }
+        }
+        // Reflejo suave a lo largo.
+        NSGradient(colors: [color(t.brillo, 0), color(t.brillo, 0.55), color(t.brillo, 0)])!
+            .draw(in: NSRect(x: -44, y: 8, width: 88, height: 8), angle: 90)
+        // Líneas del capó y del baúl.
+        color(t.sombra, 0.75).setStroke()
+        for s in [-1.0, 1.0] {
+            let l = NSBezierPath()
+            l.move(to: NSPoint(x: t.cabina.1 + 2, y: s * 15))
+            l.line(to: NSPoint(x: 43, y: s * 11))
+            l.lineWidth = 1
+            l.stroke()
+        }
+        let puerta = NSBezierPath()
+        puerta.move(to: NSPoint(x: t.cabina.0 - 6, y: -20))
+        puerta.line(to: NSPoint(x: t.cabina.0 - 6, y: 20))
+        puerta.lineWidth = 0.8
+        puerta.stroke()
+        if t.toma {
+            color(0x0B0C0F).setFill()
+            caja(t.cabina.1 + 9, -5, 10, 10, 3).fill()
+        }
+        if t.motorAtras {
+            color(0x0B0C0F).setFill()
+            for i in 0..<4 { caja(-40 + Double(i) * 6, -11, 3.5, 22, 1.5).fill() }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        color(t.sombra).setStroke()
+        cuerpo.lineWidth = 1.2
+        cuerpo.stroke()
 
-        // Cuatro stops redondos, la firma de la cola.
-        for y in [-9.0, -5.0, 5.0, 9.0] {
-            color(1, 0.18, 0.12).setFill()
-            NSBezierPath(ovalIn: NSRect(x: -25.8, y: y - 1.8, width: 3.6, height: 3.6)).fill()
-            color(1, 0.75, 0.55).setFill()
-            NSBezierPath(ovalIn: NSRect(x: -24.8, y: y - 0.8, width: 1.6, height: 1.6)).fill()
+        // Vidrios y techo.
+        let (a, b) = t.cabina
+        let vidrio = silueta([(a, 13), (a + 7, 17.5), (b - 8, 18.5), (b, 14)])
+        NSGradient(starting: color(0x0A1220), ending: color(0x2C4566))!.draw(in: vidrio, angle: 20)
+        let techo = silueta([(a + 8, 11.5), (a + 12, 14), (b - 15, 14), (b - 11, 11.5)])
+        NSGradient(starting: color(t.techo), ending: color(t.techo).blended(withFraction: 0.25, of: .white)!)!.draw(in: techo, angle: 90)
+        color(0xFFFFFF, 0.30).setStroke()
+        let destello = NSBezierPath()
+        destello.move(to: NSPoint(x: b - 8, y: 11))
+        destello.line(to: NSPoint(x: b - 5, y: -4))
+        destello.lineWidth = 1.6
+        destello.lineCapStyle = .round
+        destello.stroke()
+
+        // Luces.
+        color(0xFFF6CF).setFill()
+        for s in [-1.0, 1.0] {
+            let y = c.id == "super" ? 11.5 : 14.0
+            caja(c.id == "super" ? 38 : 42, s * y - 3.2, 6, 6.4, 2.6).fill()
+        }
+        for s in [-1.0, 1.0] {
+            if t.stopsRedondos {
+                for y in [8.5, 15.5] {
+                    color(0xE01010).setFill()
+                    circulo(-47, s * y, 3).fill()
+                    color(0xFF9A80).setFill()
+                    circulo(-47, s * y, 1.2).fill()
+                }
+            } else {
+                color(0xE01010).setFill()
+                caja(-49, s * 12.5 - 5, 3.5, 10, 1.4).fill()
+            }
         }
 
-        // Farolas.
-        color(1, 0.96, 0.75).setFill()
-        caja(20.5, -9, 2.5, 4.5, 1).fill()
-        caja(20.5, 4.5, 2.5, 4.5, 1).fill()
+        // Alerón.
+        if t.aleron > 0 {
+            let x = t.aleron == 2 ? -48.0 : -45.0, ancho = t.aleron == 2 ? 9.0 : 5.0
+            if t.aleron == 2 {
+                color(0x000000, 0.35).setFill()
+                caja(x + 4, -21, ancho, 42, 2).fill()
+                color(t.sombra).setFill()
+                for s in [-1.0, 1.0] { caja(x + 3, s * 13 - 1.5, 9, 3, 1).fill() }
+            }
+            NSGradient(starting: color(t.pintura), ending: color(t.sombra))!.draw(in: caja(x, -22, ancho, 44, 2), angle: 180)
+        }
     }
 
-    static func pista(_ pista: Pista) {
-        func ovalo(_ extra: Double) -> NSBezierPath {
-            let r = pista.radio + extra
-            return caja(-pista.recta - r, -r, (pista.recta + r) * 2, r * 2, r)
+    static func llanta() -> CGImage {
+        imagen(20, 10, escala: 3) {
+            color(0x0C0C0E).setFill()
+            caja(1, 1, 18, 8, 2.5).fill()
+            color(0x3A3A40).setFill()
+            for i in 0..<4 { NSRect(x: 4 + Double(i) * 4, y: 1.5, width: 1, height: 7).fill() }
         }
-        let afuera = ovalo(pista.medioAncho), adentro = ovalo(-pista.medioAncho)
-        color(0.74, 0.09, 0.10).setFill()
-        afuera.fill()
-        color(0.10, 0.11, 0.14).setFill()
-        adentro.fill()
+    }
 
-        // Bordes tipo piano: blanco con trazos rojos.
-        for borde in [afuera, adentro] {
-            borde.lineWidth = 5
-            color(0.95, 0.95, 0.95).setStroke()
-            borde.stroke()
-            borde.setLineDash([9, 9], count: 2, phase: 0)
-            color(0.90, 0.12, 0.10).setStroke()
-            borde.stroke()
+    static func cuerpo(_ c: Carro) -> CGImage {
+        imagen(lienzo.ancho, lienzo.alto, escala: 3) { centrado(lienzo.ancho / 2, lienzo.alto / 2) { carroceria(c) } }
+    }
+
+    static func sombraDe(_ c: Carro) -> CGImage {
+        imagen(lienzo.ancho + 40, lienzo.alto + 40, escala: 1) {
+            let s = NSShadow()
+            s.shadowColor = color(0x000000, 0.6)
+            s.shadowBlurRadius = 9
+            // El cuerpo se dibuja fuera del lienzo: solo queda la sombra.
+            s.shadowOffset = NSSize(width: 400, height: 0)
+            s.set()
+            color(0x000000).setFill()
+            centrado(-400 + lienzo.ancho / 2 + 20, lienzo.alto / 2 + 20) { let t = trajes[c.id] ?? trajes["skyline"]!; silueta(t.cuerpo, t.dureza).fill() }
         }
-        let eje = ovalo(0)
-        eje.lineWidth = 1.5
-        eje.setLineDash([10, 14], count: 2, phase: 0)
-        color(1, 1, 1, 0.35).setStroke()
-        eje.stroke()
+    }
 
-        // Meta a cuadros.
-        for fila in 0..<10 {
-            for col in 0..<2 {
-                ((fila + col) % 2 == 0 ? color(1, 1, 1) : color(0.08, 0.08, 0.08)).setFill()
-                let alto = pista.medioAncho * 2 / 10
-                NSRect(x: 40 + Double(col) * alto, y: -pista.radio - pista.medioAncho + Double(fila) * alto,
-                       width: alto, height: alto).fill()
+    /// Carro completo con llantas, para el menú y el icono.
+    static func retrato(_ c: Carro) -> NSImage {
+        let g = imagen(lienzo.ancho, lienzo.alto, escala: 4) {
+            centrado(lienzo.ancho / 2, lienzo.alto / 2) {
+                color(0x0C0C0E).setFill()
+                for x in [-39.0, 20.0] { for s in [-1.0, 1.0] { caja(x, s * 19.5 - 4, 18, 8, 2.5).fill() } }
+                carroceria(c)
+            }
+        }
+        return NSImage(cgImage: g, size: NSSize(width: lienzo.ancho, height: lienzo.alto))
+    }
+
+    static func luzDelantera() -> CGImage {
+        imagen(150, 90, escala: 1) {
+            let cono = NSBezierPath()
+            cono.move(to: NSPoint(x: 0, y: 41))
+            cono.line(to: NSPoint(x: 150, y: 88))
+            cono.line(to: NSPoint(x: 150, y: 2))
+            cono.line(to: NSPoint(x: 0, y: 49))
+            cono.close()
+            NSGradient(starting: color(0xFFF3C0, 0.38), ending: color(0xFFF3C0, 0))!.draw(in: cono, angle: 0)
+        }
+    }
+
+    static func halo(_ hex: Int, _ alfa: CGFloat = 1) -> CGImage {
+        imagen(64, 64, escala: 1) {
+            NSGradient(colors: [color(hex, alfa), color(hex, alfa * 0.45), color(hex, 0)])!
+                .draw(in: circulo(32, 32, 32), relativeCenterPosition: .zero)
+        }
+    }
+
+    // MARK: - Objetos
+
+    static func objeto(_ tipo: Objeto.Tipo) -> CGImage {
+        let lado = tipo == .barrera ? 110.0 : 80.0
+        return imagen(lado, 80, escala: 2) {
+            centrado(lado / 2, 40) {
+                let sombra = NSShadow()
+                sombra.shadowColor = color(0x000000, 0.5)
+                sombra.shadowBlurRadius = 5
+                sombra.shadowOffset = NSSize(width: 3, height: -4)
+                if tipo != .turbo { NSGraphicsContext.saveGraphicsState(); sombra.set() }
+                switch tipo {
+                case .cono:
+                    color(0x2A2A2E).setFill()
+                    caja(-12, -12, 24, 24, 5).fill()
+                    NSGraphicsContext.restoreGraphicsState()
+                    for (r, c) in [(10.0, 0xFF6A00), (7.2, 0xFFFFFF), (5.0, 0xFF6A00), (2.2, 0xFFB070)] {
+                        color(c).setFill()
+                        circulo(0, 0, r).fill()
+                    }
+                case .llantas:
+                    color(0x141416).setFill()
+                    circulo(0, 0, 27).fill()
+                    NSGraphicsContext.restoreGraphicsState()
+                    for i in 0..<6 {
+                        let a = Double(i) * .pi / 3
+                        color(i % 2 == 0 ? 0xE8E8E8 : 0xD0202A).setFill()
+                        circulo(cos(a) * 17, sin(a) * 17, 9).fill()
+                        color(0x141416).setFill()
+                        circulo(cos(a) * 17, sin(a) * 17, 4.5).fill()
+                    }
+                    color(0x2A2A2E).setFill()
+                    circulo(0, 0, 9).fill()
+                case .barrera:
+                    color(0xF4F4F4).setFill()
+                    caja(-51, -9, 102, 18, 5).fill()
+                    NSGraphicsContext.restoreGraphicsState()
+                    caja(-51, -9, 102, 18, 5).addClip()
+                    color(0xE0202A).setFill()
+                    for i in 0..<6 {
+                        let x = -56 + Double(i) * 20, p = NSBezierPath()
+                        p.move(to: NSPoint(x: x, y: -10)); p.line(to: NSPoint(x: x + 10, y: -10))
+                        p.line(to: NSPoint(x: x + 18, y: 10)); p.line(to: NSPoint(x: x + 8, y: 10))
+                        p.fill()
+                    }
+                case .turbo:
+                    NSGradient(starting: color(0x00E5FF, 0.85), ending: color(0x0060FF, 0.55))!.draw(in: circulo(0, 0, 32), angle: 90)
+                    color(0xFFFFFF).setStroke()
+                    for x in [-14.0, -1, 12] {
+                        let f = NSBezierPath()
+                        f.move(to: NSPoint(x: x - 5, y: -12)); f.line(to: NSPoint(x: x + 6, y: 0)); f.line(to: NSPoint(x: x - 5, y: 12))
+                        f.lineWidth = 5
+                        f.lineCapStyle = .round
+                        f.lineJoinStyle = .round
+                        f.stroke()
+                    }
+                }
             }
         }
     }
 
-    /// Dibuja el mundo en coordenadas del juego (el llamador ya puso la cámara).
-    static func mundo(_ juego: Juego) {
-        pista(juego.pista)
+    // MARK: - Pista
 
-        let rastro = NSBezierPath()
-        for m in juego.marcas {
-            rastro.move(to: NSPoint(x: m.x1, y: m.y1))
-            rastro.line(to: NSPoint(x: m.x2, y: m.y2))
+    static func camino(_ p: Pista) -> NSBezierPath {
+        let c = NSBezierPath()
+        guard let primero = p.centro.first else { return c }
+        c.move(to: NSPoint(x: primero.x, y: primero.y))
+        for q in p.centro.dropFirst() { c.line(to: NSPoint(x: q.x, y: q.y)) }
+        c.close()
+        c.lineJoinStyle = .round
+        return c
+    }
+
+    static func pista(_ p: Pista) {
+        guard !p.centro.isEmpty else { return }
+        let c = camino(p), ancho = p.medioAncho * 2, borde = max(2.0, ancho * 0.09)
+        func trazar(_ grosor: Double, _ tinta: NSColor, _ guion: [CGFloat] = []) {
+            c.lineWidth = grosor
+            c.setLineDash(guion.isEmpty ? nil : guion, count: guion.count, phase: 0)
+            tinta.setStroke()
+            c.stroke()
         }
-        rastro.lineWidth = 3.5
-        rastro.lineCapStyle = .round
-        color(0.05, 0.02, 0.02, 0.6).setStroke()
-        rastro.stroke()
+        trazar(ancho + borde * 2.6, color(0x000000, 0.25))
+        trazar(ancho + borde * 2, color(0xF5F5F5))
+        trazar(ancho + borde * 2, color(0xE0202A), [borde * 3, borde * 3])
+        trazar(ancho, p.tipo == .ovalo ? color(0xB81519) : color(0x2B2D33))
+        trazar(max(1, borde * 0.35), color(0xFFFFFF, 0.55), [ancho * 0.18, ancho * 0.22])
+        c.setLineDash(nil, count: 0, phase: 0)
 
-        for h in juego.humo {
-            let t = h.edad / Juego.vidaDelHumo
-            let r = 3 + 9 * t
-            color(0.92, 0.92, 0.94, CGFloat(0.45 * max(0, 1 - t))).setFill()
-            NSBezierPath(ovalIn: NSRect(x: h.x - r, y: h.y - r, width: r * 2, height: r * 2)).fill()
-        }
-
+        // Meta a cuadros, atravesada al sentido de la pista.
+        let a = p.centro[0], b = p.centro[1], cuadro = ancho / 8
         NSGraphicsContext.saveGraphicsState()
         let t = NSAffineTransform()
-        t.translateX(by: CGFloat(juego.x), yBy: CGFloat(juego.y))
-        t.rotate(byRadians: CGFloat(juego.rumbo))
+        t.translateX(by: a.x, yBy: a.y)
+        t.rotate(byRadians: atan2(b.y - a.y, b.x - a.x))
         t.concat()
-        carro(giro: juego.mando.giro)
+        for fila in 0..<8 {
+            for col in 0..<2 {
+                color((fila + col) % 2 == 0 ? 0xFFFFFF : 0x111111).setFill()
+                NSRect(x: Double(col) * cuadro, y: -ancho / 2 + Double(fila) * cuadro, width: cuadro, height: cuadro).fill()
+            }
+        }
         NSGraphicsContext.restoreGraphicsState()
     }
-}
 
-/// Vista completa: toda la pista.
-final class VistaPista: NSView {
-    var juego = Juego()
-    var alTeclear: ((UInt16, Bool) -> Void)?
+    static func imagenDePista(_ p: Pista) -> CGImage { imagen(p.ancho, p.alto) { pista(p) } }
 
-    override var acceptsFirstResponder: Bool { true }
+    // MARK: - Icono del Dock: el garaje
 
-    override func keyDown(with e: NSEvent) { alTeclear?(e.keyCode, true) }
-    override func keyUp(with e: NSEvent) { alTeclear?(e.keyCode, false) }
-
-    override func draw(_ sucio: NSRect) {
-        color(0.10, 0.11, 0.14).setFill()
-        bounds.fill()
-        NSGraphicsContext.saveGraphicsState()
-        let p = juego.pista
-        let escala = min(bounds.width / CGFloat((p.recta + p.radio + p.medioAncho + 8) * 2),
-                         bounds.height / CGFloat((p.radio + p.medioAncho + 8) * 2))
-        let t = NSAffineTransform()
-        t.translateX(by: bounds.midX, yBy: bounds.midY)
-        t.scale(by: escala)
-        t.concat()
-        Dibujo.mundo(juego)
-        NSGraphicsContext.restoreGraphicsState()
-
-        let texto = "Flechas o WASD: manejar · Espacio: derrapar · R: reiniciar · ⌘Q: salir" as NSString
-        let estilo: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11),
-                                                     .foregroundColor: color(1, 1, 1, 0.6)]
-        let medida = texto.size(withAttributes: estilo)
-        texto.draw(at: NSPoint(x: bounds.midX - medida.width / 2, y: bounds.midY - 7), withAttributes: estilo)
+    /// El carro visto de frente, parado en el garaje. `luces` de 0 a 1.
+    private static func frente(_ c: Carro, luces: Double) {
+        let t = trajes[c.id] ?? trajes["skyline"]!
+        color(0x000000, 0.45).setFill()
+        NSBezierPath(ovalIn: NSRect(x: -33, y: -4, width: 66, height: 8)).fill()
+        color(0x0C0C0E).setFill()
+        for s in [-1.0, 1.0] { caja(s * 24 - 6, 0, 12, 13, 3).fill() }
+        // Cabina.
+        let cabina = NSBezierPath()
+        cabina.move(to: NSPoint(x: -25, y: 24)); cabina.line(to: NSPoint(x: -17, y: 40))
+        cabina.line(to: NSPoint(x: 17, y: 40)); cabina.line(to: NSPoint(x: 25, y: 24))
+        cabina.close()
+        cabina.lineWidth = 5
+        cabina.lineJoinStyle = .round
+        color(t.pintura).setStroke()
+        cabina.stroke()
+        NSGradient(starting: color(0x0A1220), ending: color(0x3A5578))!.draw(in: cabina, angle: 70)
+        // Trompa y bómper.
+        NSGradient(starting: color(t.sombra), ending: color(t.pintura))!.draw(in: caja(-32, 5, 64, 22, 7), angle: 90)
+        if let capo = t.capo { color(capo).setFill(); caja(-20, 19, 40, 8, 3).fill() }
+        if let rayas = t.rayas { color(rayas).setFill(); for x in [-7.0, 2] { NSRect(x: x, y: 17, width: 5, height: 10).fill() } }
+        color(0x0B0C0F).setFill()
+        caja(-15, 7, 30, 7, 2.5).fill()
+        for s in [-1.0, 1.0] {
+            color(0xFFF6CF).blended(withFraction: 1 - luces, of: color(0x7C8088))!.setFill()
+            caja(s * 23 - 6, 15, 12, 6, 2.5).fill()
+            if luces > 0 {
+                NSGradient(starting: color(0xFFF3C0, 0.85 * luces), ending: color(0xFFF3C0, 0))!
+                    .draw(in: circulo(s * 23, 18, 17), relativeCenterPosition: .zero)
+            }
+        }
     }
-}
 
-/// El icono del Dock: cámara encima del carro, para que se vea grande.
-final class VistaDock: NSView {
-    var juego = Juego()
+    /// `puerta`: 0 cerrada, 1 arriba. `salio`: 0 parqueado, 1 ya se fue. Sin carro = garaje vacío.
+    static func garaje(_ c: Carro?, puerta: Double, salio: Double = 0) -> NSImage {
+        let g = imagen(128, 128, escala: 2) {
+            let marco = caja(6, 6, 116, 116, 27)
+            NSGradient(starting: color(0x2A3040), ending: color(0x5B6B8A))!.draw(in: marco, angle: 90)
+            marco.addClip()
+            // Piso con líneas de parqueo.
+            color(0x3A3C42).setFill()
+            NSRect(x: 0, y: 0, width: 128, height: 24).fill()
+            color(0xFFD43A).setFill()
+            for x in [20.0, 104.0] { NSRect(x: x, y: 6, width: 4, height: 16).fill() }
 
-    override func draw(_ sucio: NSRect) {
-        NSGraphicsContext.saveGraphicsState()
-        let marco = bounds.insetBy(dx: bounds.width * 0.04, dy: bounds.height * 0.04)
-        NSBezierPath(roundedRect: marco, xRadius: marco.width * 0.22, yRadius: marco.width * 0.22).addClip()
-        color(0.10, 0.11, 0.14).setFill()
-        marco.fill()
-        let escala = marco.width / 82       // el carro ocupa algo más de la mitad del icono
-        let t = NSAffineTransform()
-        t.translateX(by: bounds.midX, yBy: bounds.midY)
-        t.scale(by: escala)
-        t.translateX(by: CGFloat(-juego.x), yBy: CGFloat(-juego.y))
-        t.concat()
-        Dibujo.mundo(juego)
-        NSGraphicsContext.restoreGraphicsState()
+            // Adentro, con la luz prendida al abrir.
+            let hueco = NSRect(x: 20, y: 22, width: 88, height: 72)
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: hueco).addClip()
+            NSGradient(starting: color(0x15171C), ending: color(0x4A4334))!.draw(in: hueco, angle: 90)
+            NSGradient(starting: color(0xFFE2A0, 0.55 * puerta), ending: color(0xFFE2A0, 0))!
+                .draw(in: circulo(64, 92, 50), relativeCenterPosition: .zero)
+            NSGraphicsContext.restoreGraphicsState()
+            if let c, salio < 1 {
+                NSGraphicsContext.saveGraphicsState()
+                if salio == 0 { NSBezierPath(rect: NSRect(x: 20, y: 14, width: 88, height: 80)).addClip() }
+                let t = NSAffineTransform(), tam = 1.1 + 0.6 * salio
+                t.translateX(by: 64, yBy: 25 - 34 * salio)
+                t.scale(by: tam)
+                t.concat()
+                frente(c, luces: min(1, puerta * 1.4))
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            // Puerta de láminas que sube.
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: hueco).addClip()
+            for i in 0..<6 {
+                let y = 22 + Double(i) * 12 + puerta * 66
+                NSGradient(starting: color(0xB9C0CC), ending: color(0xEEF1F6))!.draw(in: NSRect(x: 20, y: y, width: 88, height: 11.2), angle: 90)
+                color(0x7F8896).setFill()
+                NSRect(x: 20, y: y - 0.8, width: 88, height: 1.2).fill()
+            }
+            color(0x4A5260).setFill()
+            caja(56, 25 + puerta * 66, 16, 3.5, 1.5).fill()
+            NSGraphicsContext.restoreGraphicsState()
+            // Marco y techo.
+            color(0xE4483B).setFill()
+            NSRect(x: 12, y: 94, width: 104, height: 10).fill()
+            color(0xFFFFFF, 0.9).setFill()
+            for x in [14.0, 108.0] { NSRect(x: x, y: 22, width: 6, height: 72).fill() }
+        }
+        return NSImage(cgImage: g, size: NSSize(width: 128, height: 128))
+    }
+
+    /// Las imágenes que `iconutil` convierte en el icono fijo de la app (garaje cerrado).
+    static func escribirIcono(en carpeta: String) {
+        let base = garaje(nil, puerta: 0)
+        for (nombre, lado) in [("16x16", 16), ("16x16@2x", 32), ("32x32", 32), ("32x32@2x", 64), ("128x128", 128), ("128x128@2x", 256),
+                               ("256x256", 256), ("256x256@2x", 512), ("512x512", 512), ("512x512@2x", 1024)] {
+            let g = imagen(Double(lado), Double(lado), escala: 1) { base.draw(in: NSRect(x: 0, y: 0, width: lado, height: lado)) }
+            try? NSBitmapImageRep(cgImage: g).representation(using: .png, properties: [:])?
+                .write(to: URL(fileURLWithPath: carpeta + "/icon_\(nombre).png"))
+        }
     }
 }

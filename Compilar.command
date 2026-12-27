@@ -19,14 +19,18 @@ echo "Compilando la app…"
 # Se arma y firma fuera de Documentos: ahí macOS agrega atributos (iCloud/Finder) que codesign rechaza.
 app="$tmp/DockRacer.app"
 mkdir -p "$app/Contents/MacOS"
-xcrun swiftc -O src/Juego.swift src/Dibujo.swift src/main.swift -o "$app/Contents/MacOS/DockRacer"
+xcrun swiftc -O src/*.swift -o "$app/Contents/MacOS/DockRacer"
 cp Info.plist "$app/Contents/Info.plist"
+mkdir -p "$app/Contents/Resources" "$tmp/Garaje.iconset"
+"$app/Contents/MacOS/DockRacer" --icono "$tmp/Garaje.iconset"
+iconutil -c icns "$tmp/Garaje.iconset" -o "$app/Contents/Resources/Garaje.icns"
 xattr -cr "$app"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 
 destino="$HOME/Applications/DockRacer.app"
 mkdir -p "$HOME/Applications"
+pkill -x DockRacer 2>/dev/null || true
 rm -rf "$destino"
 ditto --noextattr "$app" "$destino"
 

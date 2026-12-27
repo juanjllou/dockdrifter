@@ -1,24 +1,38 @@
-# DockRacer (v1)
+# DockRacer (v2)
 
-Juego de carreras que corre en el Dock: un cupé azul derrapando en una pista roja. Para uso personal.
+Un garaje en el Dock. Al tocarlo se abre la puerta, sale el carro y maneja por toda la pantalla. Para uso personal.
 
 ## Abrir
 1. La primera vez: doble clic en `Compilar.command`. Prueba la lógica, arma `DockRacer.app` en `~/Applications` y la abre.
-2. Después: abre `DockRacer` desde Aplicaciones de tu usuario o Spotlight.
+2. Después: ábrela desde Spotlight, o déjala fija en el Dock (clic derecho en el icono > Opciones > Mantener en el Dock).
 
 ## Jugar
 | Tecla | Hace |
 |---|---|
-| ↑ / W | acelerar |
-| ↓ / S | frenar y reversa |
-| ← → / A D | girar |
-| Espacio | freno de mano (derrape) |
-| R | reiniciar |
-| ⌘Q o cerrar la ventana | salir |
+| Flechas o WASD | manejar; girar con velocidad ya derrapa |
+| Espacio (o Shift) | derrapar más |
+| P | que maneje solo |
+| R | reiniciar: carros al Dock y conos a su puesto |
+| Esc | escoger carro, pista y jugadores |
+| ⌘Q | salir |
 
-El icono del Dock muestra el carro de cerca. La ventana encima del Dock muestra toda la pista y es la
-que recibe el teclado: si haces clic en otra app, el juego se pausa; clic en el icono y sigue.
+Al abrir, el carro maneja solo hasta que tocas una tecla. No hay paredes: si sales por un lado de la pantalla, entras por el otro.
 
-## v2 (no incluida)
-Control con la cabeza usando los AirPods (`CMHeadphoneMotionManager`): basta con que llene `Mando.giro`
-(admite valores entre -1 y 1) y pedir permiso de movimiento en `Info.plist`.
+**Dos jugadores:** J1 flechas y Shift derecho; J2 WASD y Shift izquierdo.
+
+**Tu pista:** Esc > "Dibuja la tuya". Se dibuja con el mouse y se cierra sola al soltar. En cualquier pista, o en el
+escritorio libre, se ponen conos (salen volando), llantas y barreras (frenan) y turbos. Un clic sobre algo puesto lo gira.
+
+Con ⌘Tab a otra app: si el carro maneja solo, sigue dando vueltas encima de tu trabajo; si lo manejabas tú, se pausa.
+
+## Código
+| Archivo | Qué tiene |
+|---|---|
+| `src/Juego.swift` | física, pistas, objetos y piloto automático, sin dibujo |
+| `src/Dibujo.swift` | todo el arte, hecho con formas propias |
+| `src/Escena.swift` | la ventana transparente y las capas |
+| `src/Editor.swift`, `src/Menu.swift` | dibujar la pista y escoger |
+| `pruebas/main.swift` | pruebas de la lógica |
+
+## Falta
+Control con la cabeza usando los AirPods (`CMHeadphoneMotionManager`): basta con llenar `Mando.giro` y pedir el permiso de movimiento.

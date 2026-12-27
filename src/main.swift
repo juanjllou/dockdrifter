@@ -1,106 +1,261 @@
 import AppKit
+import SwiftUI
 
 final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    private var juego = Juego()
-    private let vista = VistaPista(frame: NSRect(x: 0, y: 0, width: 690, height: 232))
-    private let icono = VistaDock(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
-    private var ventana: NSWindow!
-    private var reloj: Timer?
-    private var teclas = Set<UInt16>()
+    private let seleccion = Seleccion()
+    private var menu: NSWindow!
+    private var total: VentanaTotal?
+    private var barra: NSWindow?
+    private var escena: Escena?
+    private var reloj: CADisplayLink?
     private var ultimo = 0.0
-    private var cuadro = 0
+    private let icono = NSImageView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
+    private var puerta: Timer?
+    private var teclas = Set<UInt16>()
+    private var mouseEnDock: Double?        // donde se hizo clic en el icono: de ahí sale el carro
+
+    private var pantalla: NSScreen { NSScreen.screens.first ?? NSScreen.main! }
+
+    // MARK: Arranque y menú
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        crearMenu()
-        ventana = NSWindow(contentRect: vista.frame, styleMask: [.titled, .closable, .miniaturizable],
-                           backing: .buffered, defer: false)
-        ventana.title = "DockRacer"
-        ventana.contentView = vista
-        ventana.level = .floating
-        ventana.delegate = self
-        ventana.isReleasedWhenClosed = false
-        // Pegada justo encima del Dock (visibleFrame ya lo descuenta).
-        if let area = NSScreen.main?.visibleFrame {
-            ventana.setFrameOrigin(NSPoint(x: area.midX - ventana.frame.width / 2, y: area.minY + 4))
-        }
-        vista.alTeclear = { [weak self] tecla, abajo in self?.tecla(tecla, abajo) }
-        NSApp.dockTile.contentView = icono
-        ventana.makeKeyAndOrderFront(nil)
-        ventana.makeFirstResponder(vista)
-        NSApp.activate(ignoringOtherApps: true)
-        refrescar()
-        arrancar()
+        recordarIcono()
+        crearBarraDeMenus()
+        menu = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        menu.title = "DockRacer"
+        menu.isReleasedWhenClosed = false
+        menu.delegate = self
+        menu.contentViewController = NSHostingController(rootView: Menu(s: seleccion, pistaDe: { [unowned self] in self.pista($0) },
+                                                                       arrancar: { [unowned self] in self.jugar() },
+                                                                       editar: { [unowned self] in self.editar($0) }))
+        menu.center()
+        jugar()
     }
 
-    private func crearMenu() {
-        let barra = NSMenu(), item = NSMenuItem(), menu = NSMenu()
-        menu.addItem(withTitle: "Salir de DockRacer", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        item.submenu = menu
+    private func crearBarraDeMenus() {
+        let barra = NSMenu(), item = NSMenuItem(), m = NSMenu()
+        m.addItem(withTitle: "Escoger carro y pista", action: #selector(mostrarMenu), keyEquivalent: "m")
+        m.addItem(withTitle: "Salir de DockRacer", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        item.submenu = m
         barra.addItem(item)
         NSApp.mainMenu = barra
     }
 
-    private func arrancar() {
-        guard reloj == nil else { return }
-        ultimo = ProcessInfo.processInfo.systemUptime
-        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.paso() }
-        RunLoop.main.add(t, forMode: .common)
-        reloj = t
+    @objc private func mostrarMenu() {
+        let abierta = escena != nil
+        cerrarTotal()
+        seleccion.version += 1
+        let c = seleccion.escogidos[0]
+        if abierta { moverPuerta(segundos: 0.5, { Arte.garaje(c, puerta: 1 - $0) }) } else { ponerIcono(Arte.garaje(c, puerta: 0)) }
+        NSApp.activate(ignoringOtherApps: true)
+        menu.makeKeyAndOrderFront(nil)
     }
 
-    // Sin foco no hay teclado: el juego se pausa y no gasta batería.
-    private func pausar() {
-        reloj?.invalidate()
-        reloj = nil
-        teclas.removeAll()
-    }
-
-    func applicationDidBecomeActive(_ n: Notification) { arrancar() }
-    func applicationDidResignActive(_ n: Notification) { pausar() }
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
-
-    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        ventana.makeKeyAndOrderFront(nil)
-        return true
-    }
-
-    func applicationWillTerminate(_ n: Notification) {
-        pausar()
-        NSApp.dockTile.contentView = nil
+    private func ponerIcono(_ g: NSImage) {
+        icono.image = g
+        if NSApp.dockTile.contentView !== icono { NSApp.dockTile.contentView = icono }
         NSApp.dockTile.display()
     }
 
+    /// Anima el garaje del Dock y llama `fin` al terminar. Una animación nueva reemplaza la anterior.
+    private func moverPuerta(segundos: Double, _ cuadro: @escaping (Double) -> NSImage, fin: @escaping () -> Void = {}) {
+        puerta?.invalidate()
+        let inicio = ProcessInfo.processInfo.systemUptime
+        let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] t in
+            let x = min((ProcessInfo.processInfo.systemUptime - inicio) / segundos, 1)
+            self?.ponerIcono(cuadro(x * x * (3 - 2 * x)))
+            if x >= 1 { t.invalidate(); fin() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        puerta = t
+    }
+
+    private func cerrarTotal() {
+        reloj?.invalidate()
+        reloj = nil
+        escena = nil
+        teclas.removeAll()
+        barra?.orderOut(nil)
+        barra = nil
+        total?.orderOut(nil)
+        total = nil
+    }
+
+    // MARK: Pantalla y Dock
+
+    private func pista(_ t: Pista.Tipo) -> Pista {
+        let f = pantalla.frame, v = pantalla.visibleFrame
+        return Pista(t, ancho: f.width, alto: f.height, piso: v.minY - f.minY, techo: f.maxY - v.maxY, trazo: Taller.trazo)
+    }
+
+    private func recordarIcono() {
+        let p = NSEvent.mouseLocation, f = pantalla.frame, v = pantalla.visibleFrame
+        guard f.contains(p), !v.contains(p), p.y < v.maxY else { return }
+        mouseEnDock = v.minY > f.minY ? p.x - f.minX : p.y - f.minY
+    }
+
+    /// De dónde sale el carro y hacia dónde mira, según el lado en que esté el Dock.
+    private func salida() -> (Punto, Double) {
+        let f = pantalla.frame, v = pantalla.visibleFrame
+        if v.minX - f.minX > 5 { return (Punto(x: 25, y: mouseEnDock ?? f.height / 2), 0) }
+        if f.maxX - v.maxX > 5 { return (Punto(x: f.width - 25, y: mouseEnDock ?? f.height / 2), .pi) }
+        return (Punto(x: mouseEnDock ?? f.width / 2, y: 30), .pi / 2)
+    }
+
+    // MARK: Jugar
+
+    private func jugar() {
+        cerrarTotal()
+        menu.orderOut(nil)
+        let p = pista(seleccion.pista), (desde, rumbo) = salida()
+        let e = Escena(Juego(carros: seleccion.escogidos, pista: p, objetos: Taller.objetos(p.tipo, p.ancho, p.alto), salida: desde, rumbo: rumbo))
+        e.alTeclear = { [weak self] in self?.tecla($0, $1) }
+        let w = VentanaTotal(pantalla, vista: e, recibeMouse: true)
+        escena = e
+        total = w
+        w.makeKeyAndOrderFront(nil)
+        w.makeFirstResponder(e)
+        NSApp.activate(ignoringOtherApps: true)
+        e.modoJuego(true)
+        entrar(e)
+        ayuda(e)
+
+        // Se abre la puerta, se prenden las luces y el carro sale del icono a la pantalla.
+        e.adentro = true
+        let c = seleccion.escogidos[0]
+        moverPuerta(segundos: 0.75, { Arte.garaje(c, puerta: $0) }) { [weak self, weak e] in
+            guard let self, let e, self.escena === e else { return }
+            self.moverPuerta(segundos: 0.3, { Arte.garaje(c, puerta: 1, salio: $0) })
+            e.adentro = false
+            self.arrancarReloj()
+        }
+    }
+
+    private func entrar(_ e: Escena) {
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = 0
+        a.toValue = 1
+        a.duration = 0.6
+        e.layer?.add(a, forKey: "entrar")
+    }
+
+    private func ayuda(_ e: Escena) {
+        let manejo = seleccion.dos ? "J1: flechas + Shift derecho   ·   J2: WASD + Shift izquierdo" : "Flechas o WASD: manejar   ·   Espacio: más derrape"
+        let v = NSHostingView(rootView: Text(manejo + "   ·   P: que maneje solo   ·   R: reiniciar   ·   Esc: cambiar carro o pista")
+            .font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
+            .padding(.horizontal, 18).padding(.vertical, 10).background(.black.opacity(0.65), in: Capsule()).fixedSize())
+        v.setFrameSize(v.fittingSize)
+        v.setFrameOrigin(NSPoint(x: e.bounds.midX - v.frame.width / 2, y: e.bounds.maxY - 90))
+        e.addSubview(v)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 7) {
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.8; v.animator().alphaValue = 0 }, completionHandler: { v.removeFromSuperview() })
+        }
+    }
+
+    private func arrancarReloj() {
+        guard reloj == nil, let e = escena, !e.adentro else { return }
+        ultimo = 0
+        let r = e.displayLink(target: self, selector: #selector(cuadro(_:)))
+        r.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        r.add(to: .main, forMode: .common)
+        reloj = r
+    }
+
+    @objc private func cuadro(_ r: CADisplayLink) {
+        let dt = ultimo == 0 ? 1.0 / 60 : min(r.timestamp - ultimo, 1.0 / 20)     // un tirón del sistema no teletransporta el carro
+        ultimo = r.timestamp
+        escena?.paso(dt, mandos())
+    }
+
+    // Teclas físicas: A=0 S=1 D=2 W=13, flechas 123-126, espacio 49, Shift 56/60.
+    private func mandos() -> [Mando] {
+        func hay(_ c: UInt16...) -> Bool { c.contains { teclas.contains($0) } }
+        let flechas = Mando(giro: (hay(123) ? 1 : 0) - (hay(124) ? 1 : 0), acelerar: hay(126), frenar: hay(125), frenoDeMano: hay(60))
+        let wasd = Mando(giro: (hay(0) ? 1 : 0) - (hay(2) ? 1 : 0), acelerar: hay(13), frenar: hay(1), frenoDeMano: hay(56))
+        if seleccion.dos { return [flechas, wasd] }
+        return [Mando(giro: min(max(flechas.giro + wasd.giro, -1), 1), acelerar: flechas.acelerar || wasd.acelerar,
+                      frenar: flechas.frenar || wasd.frenar, frenoDeMano: hay(49, 56, 60))]
+    }
+
     private func tecla(_ codigo: UInt16, _ abajo: Bool) {
-        if abajo {
-            if codigo == 15 { juego.reiniciar() }       // R
-            teclas.insert(codigo)
-        } else {
-            teclas.remove(codigo)
+        guard abajo else { teclas.remove(codigo); return }
+        teclas.insert(codigo)
+        switch codigo {
+        case 53: mostrarMenu()                  // Esc
+        case 15: escena?.reiniciar()            // R
+        case 35: escena?.alternarPiloto()       // P
+        default: break
         }
     }
 
-    private func hay(_ codigos: UInt16...) -> Bool { codigos.contains { teclas.contains($0) } }
+    // MARK: Editor
 
-    private func paso() {
-        let ahora = ProcessInfo.processInfo.systemUptime
-        let dt = min(ahora - ultimo, 1.0 / 20)      // un tirón del sistema no teletransporta el carro
-        ultimo = ahora
-        // Teclas físicas: A=0 S=1 D=2 W=13, flechas 123-126, espacio 49.
-        juego.mando = Mando(giro: (hay(123, 0) ? 1 : 0) - (hay(124, 2) ? 1 : 0),
-                            acelerar: hay(126, 13), frenar: hay(125, 1), frenoDeMano: hay(49))
-        juego.avanzar(dt)
-        refrescar()
+    private func editar(_ t: Pista.Tipo) {
+        cerrarTotal()
+        menu.orderOut(nil)
+        let ed = Editor(tipo: t, tamano: pantalla.frame.size) { [unowned self] _ in self.pista(t) }
+        ed.alSalir = { [weak self] in self?.mostrarMenu() }
+        let w = VentanaTotal(pantalla, vista: ed, recibeMouse: true)
+        total = w
+        w.makeKeyAndOrderFront(nil)
+        w.makeFirstResponder(ed)
+        let v = NSHostingView(rootView: BarraEditor(estado: ed.estado, dibuja: t == .mia, limpiar: { [weak ed] in ed?.limpiar() },
+                                                    listo: { [weak self] in self?.mostrarMenu() }))
+        let tam = v.fittingSize, area = pantalla.visibleFrame
+        let b = NSPanel(contentRect: NSRect(x: area.midX - tam.width / 2, y: area.maxY - tam.height - 12, width: tam.width, height: tam.height),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        b.isOpaque = false
+        b.backgroundColor = .clear
+        b.isReleasedWhenClosed = false
+        b.level = NSWindow.Level(rawValue: w.level.rawValue + 1)
+        b.isMovableByWindowBackground = true
+        b.contentView = v
+        b.orderFront(nil)
+        barra = b
+        NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func refrescar() {
-        vista.juego = juego
-        vista.needsDisplay = true
-        cuadro += 1
-        if cuadro % 2 == 1 {        // el icono del Dock va a 30 cuadros por segundo
-            icono.juego = juego
-            NSApp.dockTile.display()
-        }
+    // MARK: Foco y cierre
+
+    func applicationDidBecomeActive(_ n: Notification) {
+        total?.makeKey()
+        escena?.alphaValue = 1
+        escena?.modoJuego(true)
+        arrancarReloj()
     }
+
+    /// Si maneja solo, sigue dando vueltas mientras trabajas; si lo manejabas tú, se pausa.
+    func applicationDidResignActive(_ n: Notification) {
+        teclas.removeAll()
+        guard let e = escena else { return }
+        e.modoJuego(false)
+        if e.juego.autos.allSatisfy(\.piloto) { return }
+        reloj?.invalidate()
+        reloj = nil
+        e.alphaValue = 0.45
+    }
+
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        recordarIcono()
+        if total == nil { jugar() }             // clic en el garaje: se abre y a manejar
+        return false
+    }
+
+    func windowShouldClose(_ w: NSWindow) -> Bool {
+        NSApp.terminate(nil)
+        return false
+    }
+
+    func applicationWillTerminate(_ n: Notification) {
+        cerrarTotal()
+        NSApp.dockTile.contentView = nil
+        NSApp.dockTile.display()
+    }
+}
+
+if let i = CommandLine.arguments.firstIndex(of: "--icono"), CommandLine.arguments.count > i + 1 {
+    Arte.escribirIcono(en: CommandLine.arguments[i + 1])
+    exit(0)
 }
 
 let app = NSApplication.shared

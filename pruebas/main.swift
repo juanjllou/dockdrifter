@@ -6,42 +6,136 @@ func comprobar(_ ok: Bool, _ que: String) {
     if !ok { fallas += 1 }
 }
 
-func correr(_ j: inout Juego, _ segundos: Double, _ mando: Mando) -> Bool {
-    var derrapo = false
-    j.mando = mando
-    for _ in 0..<Int(segundos * 60) {
-        j.avanzar(1.0 / 60)
-        derrapo = derrapo || j.derrapando
+let ancho = 1470.0, alto = 956.0
+let trazoCrudo = (0..<60).map { i -> Punto in
+    let t = Double(i) / 60 * 2 * .pi
+    return Punto(x: 735 + (430 + 90 * sin(3 * t)) * cos(t), y: 480 + (260 + 50 * cos(2 * t)) * sin(t))
+}
+let trazo = Pista.desdeTrazo(trazoCrudo)!.map { Punto(x: $0.x / ancho, y: $0.y / alto) }
+func nuevo(_ tipo: Pista.Tipo, _ carros: [Carro] = [Carro.todos[0]], _ objetos: [Objeto] = []) -> Juego {
+    Juego(carros: carros, pista: Pista(tipo, ancho: ancho, alto: alto, piso: 80, techo: 30, trazo: trazo),
+          objetos: objetos, salida: Punto(x: 735, y: 30))
+}
+func correr(_ j: inout Juego, _ segundos: Double, _ cada: (Juego) -> Void = { _ in }) {
+    for _ in 0..<Int(segundos * 60) { j.avanzar(1.0 / 60); cada(j) }
+}
+/// Un juego ya fuera del Dock y manejado a mano.
+func aMano(_ carros: [Carro] = [Carro.todos[0]], _ objetos: [Objeto] = []) -> Juego {
+    var j = nuevo(.libre, carros, objetos)
+    correr(&j, Auto.duracionSalida + 0.05)
+    for i in j.autos.indices { j.autos[i].piloto = false }
+    return j
+}
+
+var j = nuevo(.libre)
+let chico = j.autos[0].escala
+correr(&j, Auto.duracionSalida + 0.05)
+comprobar(chico < 0.4 && j.autos[0].escala == 1 && j.autos[0].y > 150, "sale del Dock hacia arriba y crece")
+
+// Derrape fácil: solo girar, sin freno de mano, con todos los carros. No se frena ni hace trompo.
+for carro in Carro.todos {
+    var d = aMano([carro])
+    d.autos[0].mando = Mando(acelerar: true)
+    correr(&d, 0.8)
+    let antes = d.autos[0].velocidad
+    d.autos[0].mando = Mando(giro: 1, acelerar: true)
+    var cuadros = 0, abierto = 0.0
+    correr(&d, 3) { g in
+        let a = g.autos[0]
+        if a.derrapando { cuadros += 1 }
+        let v = a.rumbo - atan2(a.vy, a.vx)
+        abierto = max(abierto, abs(atan2(sin(v), cos(v))))
     }
-    return derrapo
+    let bien = cuadros > 120 && abierto < 1.0 && d.autos[0].velocidad > antes * 0.7
+    comprobar(bien, "derrapar es solo girar · \(carro.nombre)" + (bien ? "" : "  cuadros=\(cuadros) abierto=\(abierto) v=\(antes)->\(d.autos[0].velocidad)"))
+    d.autos[0].mando = Mando(acelerar: true)
+    correr(&d, 0.7)
+    comprobar(!d.autos[0].derrapando, "al soltar el giro se endereza solo · \(carro.nombre)")
 }
 
-var j = Juego()
-_ = correr(&j, 1, Mando())
-comprobar(j.velocidad == 0, "sin teclas el carro no se mueve")
+var recta = aMano(), derrapo = false
+recta.autos[0].mando = Mando(acelerar: true)
+correr(&recta, 1.2) { derrapo = derrapo || $0.autos[0].derrapando }
+comprobar(!derrapo, "en recta no derrapa")
 
-let derrapeRecto = correr(&j, 1, Mando(acelerar: true))
-comprobar(j.x > 50 && j.velocidad > 100, "acelerar lo mueve hacia adelante")
-comprobar(!derrapeRecto && j.marcas.isEmpty, "en recta no derrapa")
-
-let derrapeCurva = correr(&j, 0.8, Mando(giro: 1, acelerar: true, frenoDeMano: true))
-comprobar(derrapeCurva && !j.marcas.isEmpty, "girar con freno de mano derrapa y deja marcas")
-
-_ = correr(&j, 6, Mando())
-comprobar(j.humo.isEmpty, "el humo se desvanece")
-
-var adentro = true
-var k = Juego()
-for i in 0..<1800 {
-    k.mando = Mando(giro: (i / 200) % 2 == 0 ? 1 : -0.3, acelerar: true)
-    k.avanzar(1.0 / 60)
-    let s = k.pista.separacion(x: k.x, y: k.y)
-    adentro = adentro && abs(s.fuera) <= k.pista.medioAncho
+// Sin paredes: sale por arriba y entra por abajo, sin perder velocidad.
+var salto = false, previo = recta.autos[0].y, lento = false
+correr(&recta, 4) { g in
+    if g.autos[0].y < previo - 500 { salto = true }
+    previo = g.autos[0].y
+    lento = lento || g.autos[0].velocidad < 400
 }
-comprobar(adentro, "30 s a fondo y nunca se sale de la pista")
-comprobar(k.marcas.count <= 500, "las marcas tienen tope")
+comprobar(salto && !lento, "sin paredes: sale por un lado de la pantalla y entra por el otro")
 
-k.reiniciar()
-comprobar(k.velocidad == 0 && k.marcas.isEmpty, "R reinicia")
+recta.autos[0].mando = Mando()
+correr(&recta, 10)
+comprobar(recta.autos[0].humo.isEmpty && recta.autos[0].velocidad < 10, "sin teclas se detiene y el humo se va")
+
+// El piloto recorre cada pista con cada carro.
+for tipo in Pista.Tipo.allCases {
+    for carro in Carro.todos {
+        var k = nuevo(tipo, [carro])
+        var derrapes = 0, quieto = 0, peor = 0, lejos = 0, cuadros = 0
+        var zonas = Set<Int>()
+        correr(&k, 40) { g in
+            let a = g.autos[0]
+            cuadros += 1
+            if cuadros > 240 && !g.pista.centro.isEmpty && g.pista.cercano(a.punto).distancia > g.pista.medioAncho { lejos += 1 }
+            if a.derrapando { derrapes += 1 }
+            quieto = a.velocidad < 25 ? quieto + 1 : 0
+            peor = max(peor, quieto)
+            zonas.insert(Int(a.x / ancho * 4) * 10 + Int(a.y / alto * 3))
+        }
+        let bien = derrapes > 60 && peor < 60 && zonas.count >= 8 && Double(lejos) < Double(cuadros) * 0.15
+        comprobar(bien, "piloto · \(tipo.nombre) · \(carro.nombre)" + (bien ? "" : "  derrapes=\(derrapes) quieto=\(peor) zonas=\(zonas.count) afuera=\(lejos)/\(cuadros)"))
+    }
+}
+
+// Pista dibujada a mano.
+comprobar(Pista.desdeTrazo([Punto(x: 0, y: 0), Punto(x: 5, y: 5), Punto(x: 9, y: 0), Punto(x: 3, y: 2)]) == nil, "un rayón corto no es una pista")
+let pasos = trazo.indices.map { i in
+    Punto(x: trazo[i].x * ancho, y: trazo[i].y * alto).distancia(Punto(x: trazo[(i + 1) % trazo.count].x * ancho, y: trazo[(i + 1) % trazo.count].y * alto))
+}
+comprobar(pasos.max()! < 40, "la pista dibujada queda cerrada y pareja")
+
+// Objetos. El carro va derecho hacia arriba desde x=735.
+var c = aMano([Carro.todos[0]], [Objeto(tipo: .cono, x: 740, y: 500)])
+c.autos[0].mando = Mando(acelerar: true)
+correr(&c, 1.4)
+comprobar(c.objetos[0].tumbado && c.objetos[0].y != 500 && c.autos[0].velocidad > 400, "el cono sale volando y el carro sigue")
+c.reiniciar()
+comprobar(!c.objetos[0].tumbado && c.objetos[0].y == 500 && c.autos[0].saliendo, "R devuelve los conos y el carro al Dock")
+
+for tipo in [Objeto.Tipo.llantas, .barrera] {
+    var b = aMano([Carro.todos[0]], [Objeto(tipo: tipo, x: 735, y: 520)])
+    b.autos[0].mando = Mando(acelerar: true)
+    var hundido = false
+    correr(&b, 1.6) { hundido = hundido || $0.objetos[0].cercano($0.autos[0].punto).distancia($0.autos[0].punto) < $0.objetos[0].radio + Auto.radio - 4 }
+    comprobar(!hundido, "el bloqueo frena al carro · \(tipo.rawValue)")
+}
+var t = aMano([Carro.todos[0]], [Objeto(tipo: .turbo, x: 735, y: 400)])
+t.autos[0].mando = Mando(acelerar: true)
+var tope = 0.0
+correr(&t, 1.2) { tope = max(tope, $0.autos[0].velocidad) }
+comprobar(tope > Carro.todos[0].maxima * 1.15, "el turbo empuja por encima de la máxima")
+
+// Dos jugadores.
+var dos = aMano([Carro.todos[0], Carro.todos[3]])
+comprobar(dos.autos[0].punto.distancia(dos.autos[1].punto) > 60, "dos carros salen lado a lado")
+dos.autos[0].mando = Mando(acelerar: true)
+correr(&dos, 1)
+comprobar(dos.autos[0].velocidad > dos.autos[1].velocidad + 200, "cada jugador maneja solo su carro")
+var pegados = false
+dos = aMano([Carro.todos[0], Carro.todos[3]])
+dos.autos[0].mando = Mando(giro: -0.5, acelerar: true)
+dos.autos[1].mando = Mando(giro: 0.5, acelerar: true)
+correr(&dos, 3) { pegados = pegados || $0.autos[0].punto.distancia($0.autos[1].punto) < Auto.radio * 1.7 }
+comprobar(!pegados, "los carros chocan, no se atraviesan")
+
+// El piloto se zafa de un bloqueo en la mitad de la pista.
+let bloqueos = [Objeto(tipo: .barrera, x: 1000, y: 700), Objeto(tipo: .llantas, x: 500, y: 300), Objeto(tipo: .barrera, x: 300, y: 600, rumbo: 1.57)]
+var z = nuevo(.ovalo, [Carro.todos[0]], bloqueos), quieto = 0, peor = 0
+correr(&z, 40) { quieto = $0.autos[0].velocidad < 25 ? quieto + 1 : 0; peor = max(peor, quieto) }
+comprobar(peor < 120 && z.autos[0].humo.count < 90, "el piloto no se queda atascado")
 
 exit(fallas == 0 ? 0 : 1)
