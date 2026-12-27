@@ -1,0 +1,34 @@
+#!/bin/sh
+# Doble clic: prueba la lógica, arma DockRacer.app en ~/Applications y la abre. No usa sudo.
+set -e
+cd "$(dirname "$0")"
+
+if ! xcrun --find swiftc >/dev/null 2>&1; then
+    echo "Falta el compilador de Swift. Instálalo con:  xcode-select --install"
+    exit 1
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+echo "Probando la lógica…"
+xcrun swiftc -O src/Juego.swift pruebas/main.swift -o "$tmp/pruebas"
+"$tmp/pruebas"
+
+echo "Compilando la app…"
+# Se arma y firma fuera de Documentos: ahí macOS agrega atributos (iCloud/Finder) que codesign rechaza.
+app="$tmp/DockRacer.app"
+mkdir -p "$app/Contents/MacOS"
+xcrun swiftc -O src/Juego.swift src/Dibujo.swift src/main.swift -o "$app/Contents/MacOS/DockRacer"
+cp Info.plist "$app/Contents/Info.plist"
+xattr -cr "$app"
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
+
+destino="$HOME/Applications/DockRacer.app"
+mkdir -p "$HOME/Applications"
+rm -rf "$destino"
+ditto --noextattr "$app" "$destino"
+
+echo "Listo: $destino"
+open "$destino"
