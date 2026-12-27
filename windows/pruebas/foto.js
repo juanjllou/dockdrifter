@@ -1,5 +1,5 @@
 // Abre el juego de verdad, lo maneja con el teclado y con un teléfono de mentira, y guarda fotos en fotos/. Se corre con `npm run foto`.
-const { app } = require('electron'), fs = require('fs'), os = require('os'), path = require('path'), { execFileSync } = require('child_process'), WebSocket = require('ws')
+const { app } = require('electron'), fs = require('fs'), os = require('os'), path = require('path'), { execFile, execFileSync } = require('child_process'), WebSocket = require('ws')
 const fotos = path.join(__dirname, '..', 'fotos'), duerme = ms => new Promise(r => setTimeout(r, ms))
 fs.mkdirSync(fotos, { recursive: true })
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'dd-foto-')))
@@ -46,12 +46,28 @@ app.whenReady().then(async () => {
   await js(`$('arrancar').click()`)
   await duerme(2600)
   await js(`enFoco = true; seguir()`)
-  w.minimize()
-  await duerme(2200)
-  bien('clic en el garaje: el carro se guarda y sale el menú', !w.isMinimized() && await js(`!escena && !$('menu').hidden`))
+  if (process.platform === 'win32') {
+    // Un clic de verdad, con el mouse de Windows, en el icono de la barra de tareas.
+    const pasos = [], n0 = Date.now()
+    for (const e of ['blur', 'focus', 'minimize']) w.on(e, () => pasos.push(e + ' ' + (Date.now() - n0)))
+    const clic = () => execFile('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; Add-Type -Namespace U -Name M -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,uint x,uint y,uint d,int e);'
+      $r=[System.Windows.Automation.AutomationElement]::RootElement; $b=$r.FindFirst('Children',(New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty,'Shell_TrayWnd')))
+      $i=$b.FindAll('Descendants',[System.Windows.Automation.Condition]::TrueCondition) | ?{ $_.Current.Name -match 'DockDrifter|Electron' -and $_.Current.ControlType.ProgrammaticName -match 'Button' } | select -First 1
+      $q=$i.Current.BoundingRectangle; $x=[int]($q.X+$q.Width/2); $y=[int]($q.Y+$q.Height/2); "$($i.Current.Name) $x $y"; [U.M]::SetCursorPos($x,$y); sleep -m 300; [U.M]::mouse_event(2,0,0,0,0); sleep -m 80; [U.M]::mouse_event(4,0,0,0,0)`], (e, o, x) => pasos.push('clic ' + String(o).trim().replace(/\s+/g, ' ') + (x ? ' ' + String(x).slice(0, 200) : '')))
+    clic()
+    for (let i = 0; i < 120 && !pasos.some(p => p.startsWith('clic')); i++) await duerme(100)
+    await duerme(1800)
+    bien('clic en el garaje: el carro se guarda y sale el menú. ' + pasos.join(', '), !w.isMinimized() && await js(`!escena && !$('menu').hidden`))
+    escritorio('2b-clic-garaje')
+    await fluidez('después de tocar el garaje')
+    w.setMinimizable(true); w.minimize(); await duerme(1200)
+    bien('si Windows la minimiza, vuelve', !w.isMinimized() && w.isVisible())
+    await fluidez('después de minimizada')
+    w.setMinimizable(false)
+  }
+  await js(`if (escena) verMenu()`)
   w.blur(); await js(`$('arrancar').click()`); await duerme(2600)
   await js(`enFoco = true; seguir()`)
-  await fluidez('después de tocar el garaje')
   w.webContents.send('foco', false); await duerme(300)
   const t1 = await js(`escena.juego.autos[0].tiempo`); await duerme(500)
   bien('si trabajas en otra cosa, el que maneja solo sigue', await js(`escena.juego.autos[0].tiempo`) > t1)

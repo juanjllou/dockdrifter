@@ -10,24 +10,32 @@ function pantalla() {
   return { ancho: b.width, alto: b.height, izquierda: a.x - b.x, arriba: a.y - b.y, derecha: b.x + b.width - a.x - a.width, abajo: b.y + b.height - a.y - a.height, raton }
 }
 /** Si el juego se abrió desde la barra de tareas, el carro sale de donde se hizo clic. */
-function recordarRaton() {
-  const { bounds: b, workArea: a } = screen.getPrimaryDisplay(), p = screen.getCursorScreenPoint(), en = (r, p) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height
-  if (en(b, p) && !en(a, p)) raton = { x: p.x - b.x, y: p.y - b.y }
+function enBarra() {
+  const { bounds: b, workArea: a } = screen.getPrimaryDisplay(), p = screen.getCursorScreenPoint(), en = r => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height
+  return en(b) && !en(a) ? { x: p.x - b.x, y: p.y - b.y } : null
 }
+function recordarRaton() { raton = enBarra() ?? raton }
 
 function crear() {
   Menu.setApplicationMenu(null)
   recordarRaton()
-  w = new BrowserWindow({ ...screen.getPrimaryDisplay().bounds, title: 'DockDrifter', icon: path.join(__dirname, 'arte', 'app.png'), show: false, frame: false, transparent: true, hasShadow: false, resizable: false, maximizable: false, fullscreenable: false,
+  w = new BrowserWindow({ ...screen.getPrimaryDisplay().bounds, title: 'DockDrifter', icon: path.join(__dirname, 'arte', 'app.png'), show: false, frame: false, transparent: true, hasShadow: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
     webPreferences: { preload: path.join(__dirname, 'puente.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false } })
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   w.webContents.on('will-navigate', e => e.preventDefault())
   w.loadFile(path.join(__dirname, 'index.html'))
   w.once('ready-to-show', () => { w.show(); w.focus() })
-  w.on('focus', () => { recordarRaton(); di('foco', true) })
-  w.on('blur', () => { di('foco', false); if (modo === 'juego') atravesar(true) })
-  // Clic en el icono de la barra de tareas mientras se juega: el carro vuelve al garaje, no se esconde la ventana.
-  w.on('minimize', () => { if (modo === 'juego') { w.restore(); w.focus(); di('parquear') } })
+  // Un clic en el garaje de la barra de tareas mientras se maneja: la ventana pierde el foco y lo recupera ahí mismo. El carro se guarda.
+  // La ventana no se deja minimizar: al volver de minimizada, Windows la dibuja a tres cuadros por segundo.
+  let perdido = 0
+  w.on('focus', () => {
+    recordarRaton()
+    const garaje = modo === 'juego' && Date.now() - perdido < 700 && enBarra()
+    di('foco', true)
+    if (garaje) di('parquear')
+  })
+  w.on('blur', () => { perdido = Date.now(); di('foco', false); if (modo === 'juego') atravesar(true) })
+  w.on('minimize', () => setTimeout(() => { if (w) { w.restore(); w.hide(); w.show(); w.focus() } }, 50))      // Windows + D y parecidos
   w.on('closed', () => { w = null; app.quit() })
   screen.on('display-metrics-changed', () => { if (w) { w.setBounds(screen.getPrimaryDisplay().bounds); di('pantalla', pantalla()) } })
   // Encima de la barra de tareas los clics pasan de largo: así se puede tocar el garaje mientras se juega.
@@ -56,8 +64,6 @@ ipcMain.on('renovar', () => telefono.renovar())
 ipcMain.on('contar', (_, l) => telefono.contar(l))
 ipcMain.on('salir', () => app.quit())
 
-// Sin esto, después de tocar el garaje en la barra de tareas Windows cree que la ventana sigue tapada y la dibuja a saltos.
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 app.setAppUserModelId('io.github.juanjllou.dockdrifter')
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
