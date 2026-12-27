@@ -16,4 +16,4 @@ Si el carro necesita algo que `Traje` no tiene (un letrero, una carga, una figur
 
 Después corre `./compilar.sh pruebas`: revisan que cada carro derrape, no se frene y termine las pistas. Para ver cómo quedó sin abrir el juego: `~/Applications/DockDrifter.app/Contents/MacOS/DockDrifter --retratos CARPETA` guarda un PNG de cada carro. Míralo antes de decir que está listo.
 
-Usa nombres y formas propias: describe el carro ("deportivo azul de los noventa"), sin marcas, modelos ni logos reales, sobre todo si la persona va a compartir su copia.
+Usa nombres y formas propias: describe el carro ("deportivo azul de los noventa"), sin marcas, modelos ni logos reales, sobre todo si la persona va a compartir su copia. Los nombres de los carros que ya vienen son parodias inventadas; cada quien puede ponerle otro nombre en su Mac con el lápiz.

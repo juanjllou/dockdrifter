@@ -39,18 +39,18 @@ struct Carro {
     let agarreDerrape: Double   // derrapando; más bajo = se va más de cola
 
     static let todos = [
-        Carro(id: "rayo", nombre: "Rayo azul", estilo: "Equilibrado", potencia: 470, maxima: 560, agarre: 7.5, agarreDerrape: 2.2),
-        Carro(id: "panda", nombre: "Panda", estilo: "Liviano, puro derrape", potencia: 390, maxima: 480, agarre: 5.5, agarreDerrape: 1.6),
-        Carro(id: "turbo", nombre: "Turbo naranja", estilo: "El más rápido en recta", potencia: 540, maxima: 660, agarre: 6.8, agarreDerrape: 2.0),
-        Carro(id: "muscle", nombre: "Muscle rojo", estilo: "Fuerte y coleador", potencia: 560, maxima: 590, agarre: 5.0, agarreDerrape: 1.7),
-        Carro(id: "super", nombre: "Súper amarillo", estilo: "Pegado al piso", potencia: 520, maxima: 630, agarre: 9.5, agarreDerrape: 2.9),
-        Carro(id: "formula", nombre: "Fórmula roja", estilo: "Rápido, pegado al piso", potencia: 560, maxima: 660, agarre: 9.5, agarreDerrape: 2.9),
-        Carro(id: "gt", nombre: "GT verde", estilo: "De pista, alerón gigante", potencia: 540, maxima: 640, agarre: 9.0, agarreDerrape: 2.6),
-        Carro(id: "cupe", nombre: "Cupé morado", estilo: "Fino y potente", potencia: 520, maxima: 620, agarre: 7.8, agarreDerrape: 2.1),
-        Carro(id: "potro", nombre: "Potro negro", estilo: "Puro motor", potencia: 560, maxima: 610, agarre: 5.6, agarreDerrape: 1.8),
-        Carro(id: "camioneta", nombre: "Camioneta roja", estilo: "Callejera, cola liviana", potencia: 530, maxima: 580, agarre: 5.2, agarreDerrape: 1.7),
-        Carro(id: "copa", nombre: "Campeón rojo", estilo: "De carreras, número 7", potencia: 550, maxima: 650, agarre: 7.2, agarreDerrape: 2.0),
-        Carro(id: "helados", nombre: "Heladero rosado", estilo: "Se va de cola", potencia: 450, maxima: 500, agarre: 5.0, agarreDerrape: 1.6),
+        Carro(id: "rayo", nombre: "Horizonte R", estilo: "Equilibrado", potencia: 470, maxima: 560, agarre: 7.5, agarreDerrape: 2.2),
+        Carro(id: "panda", nombre: "Tofu Ocho-Seis", estilo: "Liviano, puro derrape", potencia: 390, maxima: 480, agarre: 5.5, agarreDerrape: 1.6),
+        Carro(id: "turbo", nombre: "Sopra Turbo", estilo: "El más rápido en recta", potencia: 540, maxima: 660, agarre: 6.8, agarreDerrape: 2.0),
+        Carro(id: "muscle", nombre: "Camarón V8", estilo: "Fuerte y coleador", potencia: 560, maxima: 590, agarre: 5.0, agarreDerrape: 1.7),
+        Carro(id: "super", nombre: "Toro Lambrusco", estilo: "Pegado al piso", potencia: 520, maxima: 630, agarre: 9.5, agarreDerrape: 2.9),
+        Carro(id: "formula", nombre: "Ferroni Uno", estilo: "Rápido, pegado al piso", potencia: 560, maxima: 660, agarre: 9.5, agarreDerrape: 2.9),
+        Carro(id: "gt", nombre: "Porchetta 9-Once", estilo: "De pista, alerón gigante", potencia: 540, maxima: 640, agarre: 9.0, agarreDerrape: 2.6),
+        Carro(id: "cupe", nombre: "Bávaro Cuatro", estilo: "Fino y potente", potencia: 520, maxima: 620, agarre: 7.8, agarreDerrape: 2.1),
+        Carro(id: "potro", nombre: "Mesteño GT", estilo: "Puro motor", potencia: 560, maxima: 610, agarre: 5.6, agarreDerrape: 1.8),
+        Carro(id: "camioneta", nombre: "Fuerte Centella", estilo: "Callejera, cola liviana", potencia: 530, maxima: 580, agarre: 5.2, agarreDerrape: 1.7),
+        Carro(id: "copa", nombre: "Relámpago Siete", estilo: "De carreras, número 7", potencia: 550, maxima: 650, agarre: 7.2, agarreDerrape: 2.0),
+        Carro(id: "helados", nombre: "El Heladero", estilo: "Se va de cola", potencia: 450, maxima: 500, agarre: 5.0, agarreDerrape: 1.6),
     ]
     static func con(id: String?) -> Carro { todos.first { $0.id == id } ?? todos[0] }
 }
