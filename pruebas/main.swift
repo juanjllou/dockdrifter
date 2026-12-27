@@ -20,8 +20,8 @@ func correr(_ j: inout Juego, _ segundos: Double, _ cada: (Juego) -> Void = { _ 
     for _ in 0..<Int(segundos * 60) { j.avanzar(1.0 / 60); cada(j) }
 }
 /// Un juego ya fuera del Dock y manejado a mano.
-func aMano(_ carros: [Carro] = [Carro.todos[0]], _ objetos: [Objeto] = []) -> Juego {
-    var j = nuevo(.libre, carros, objetos)
+func aMano(_ carros: [Carro] = [Carro.todos[0]], _ objetos: [Objeto] = [], _ nivel: Nivel = .facil) -> Juego {
+    var j = Juego(carros: carros, pista: nuevo(.libre).pista, objetos: objetos, salida: Punto(x: 735, y: 30), nivel: nivel)
     correr(&j, Auto.duracionSalida + 0.05)
     for i in j.autos.indices { j.autos[i].piloto = false }
     return j
@@ -132,6 +132,67 @@ dos.autos[1].mando = Mando(giro: 0.5, acelerar: true)
 correr(&dos, 3) { pegados = pegados || $0.autos[0].punto.distancia($0.autos[1].punto) < Auto.radio * 1.7 }
 comprobar(!pegados, "los carros chocan, no se atraviesan")
 
+// Niveles.
+func abierto(_ a: Auto) -> Double { let c = atan2(a.vy, a.vx); return atan2(sin(a.rumbo - c), cos(a.rumbo - c)) }
+/// Alguien que reacciona con `demora` cuadros y solo tiene teclas: gira hacia adentro o contravolantea para sostener `meta`.
+func sostener(_ g: inout Juego, _ segundos: Double, meta: Double = 0.45, demora: Int = 7, _ cada: (Auto) -> Void) {
+    var visto: [Double] = []
+    for _ in 0..<Int(segundos * 60) {
+        visto.append(abierto(g.autos[0]))
+        let v = visto[max(0, visto.count - 1 - demora)], antes = visto[max(0, visto.count - 7 - demora)]
+        let pide = (meta - v) * 3 - (v - antes) * 6
+        g.autos[0].mando = Mando(giro: pide > 0.25 ? 1 : pide < -0.25 ? -1 : 0, acelerar: true)
+        g.avanzar(1.0 / 60)
+        cada(g.autos[0])
+    }
+}
+for carro in Carro.todos {
+    for nivel in [Nivel.medio, .pro] {
+        var g = aMano([carro], [], nivel), solo = false
+        g.autos[0].mando = Mando(acelerar: true); correr(&g, 0.8)
+        g.autos[0].mando = Mando(giro: 1, acelerar: true)
+        correr(&g, 2) { solo = solo || $0.autos[0].derrapando || $0.autos[0].cola }
+        comprobar(!solo, "girar con gas no derrapa solo · \(nivel.nombre) · \(carro.nombre)")
+        for freno in [true, false] {
+            var g = aMano([carro], [], nivel), cuadros = 0, peor = 0.0
+            g.autos[0].mando = Mando(acelerar: true); correr(&g, 0.8)
+            g.autos[0].mando = Mando(giro: 1, frenar: freno, frenoDeMano: !freno); correr(&g, 0.25)
+            comprobar(g.autos[0].cola, "\(freno ? "frenar girando" : "el freno de mano") suelta la cola · \(nivel.nombre) · \(carro.nombre)")
+            if nivel == .medio {
+                g.autos[0].mando = Mando(giro: 1, acelerar: true)
+                correr(&g, 3) { if $0.autos[0].derrapando { cuadros += 1 }; peor = max(peor, abs(abierto($0.autos[0]))) }
+                comprobar(cuadros > 120 && peor < 1.1, "con gas se sostiene y no hace trompo · Medio · \(carro.nombre)" + (cuadros > 120 && peor < 1.1 ? "" : " \(cuadros) \(peor)"))
+                g.autos[0].mando = Mando(acelerar: true); correr(&g, 1.2)
+                comprobar(!g.autos[0].cola, "soltar el volante lo endereza · Medio · \(carro.nombre)")
+            } else {
+                var trompos = 0, contra = 0, h = g
+                sostener(&g, 5) { if $0.derrapando { cuadros += 1 }; if $0.trompo { trompos += 1 }; if $0.mando.giro < 0 { contra += 1 } }
+                let bien = cuadros > 200 && trompos == 0 && contra > 30
+                comprobar(bien, "contravolanteando se sostiene el derrape · Pro · \(carro.nombre)" + (bien ? "" : " derrape=\(cuadros) trompo=\(trompos) contra=\(contra)"))
+                h.autos[0].mando = Mando(giro: 1, acelerar: true)
+                var perdio = false
+                var vueltas = 0.0, previo = h.autos[0].rumbo
+                correr(&h, 3) { if $0.autos[0].trompo { perdio = true; vueltas += abs($0.autos[0].rumbo - previo) }; previo = $0.autos[0].rumbo }
+                comprobar(vueltas > 3, "el trompo da al menos media vuelta · \(carro.nombre)" + (vueltas > 3 ? "" : " \(vueltas)"))
+                comprobar(perdio, "sin contravolante hace trompo · Pro · \(carro.nombre)")
+                h.autos[0].mando = Mando(acelerar: true); correr(&h, 4)
+                comprobar(!h.autos[0].trompo && h.autos[0].velocidad > 250, "después del trompo vuelve a arrancar · Pro · \(carro.nombre)")
+            }
+        }
+    }
+}
+func radio(_ v: Double) -> Double {       // Pro: el mismo giro, entrando lento o rápido
+    var g = aMano([Carro.todos[0]], [], .pro)
+    g.autos[0].mando = Mando(acelerar: true)
+    correr(&g, 3) { if $0.autos[0].velocidad > v { return } }
+    while g.autos[0].velocidad > v { g.autos[0].mando = Mando(frenar: true); g.avanzar(1.0 / 60) }
+    g.autos[0].mando = Mando(giro: 1); correr(&g, 0.3)
+    let r0 = g.autos[0].rumbo, vel = g.autos[0].velocidad
+    correr(&g, 0.1)
+    return vel * 0.1 / max(g.autos[0].rumbo - r0, 0.001)
+}
+comprobar(radio(520) > radio(300) * 1.6, "en Pro entrar rápido abre la curva: hay que frenar antes")
+
 // Parquear.
 var g = aMano()
 let puesto = Punto(x: g.autos[0].x, y: g.autos[0].y)
@@ -181,6 +242,7 @@ let reto = Reto(centro: mio.centro.map { Punto(x: $0.x / ancho, y: $0.y / alto) 
 let leido = Reto(mensaje: "Hola, ¿me ganas?\n\(reto.codigo)\nchao")
 let suya = Pista(.reto, ancho: ancho, alto: alto, piso: 80, techo: 30, trazo: leido?.centro ?? [], angosta: true)
 let error = suya.centro.map { mio.cercano($0).distancia }.max() ?? 999
+comprobar(leido?.nivel == .facil && Reto(mensaje: Reto(centro: reto.centro, angosta: true, objetos: [], tiempo: 9, carro: "panda", nivel: .pro).codigo)?.nivel == .pro, "el reto dice en qué nivel se hizo")
 comprobar(leido?.tiempo == 12.34 && leido?.carro == "turbo" && leido?.objetos.count == 2 && leido?.objetos[1].tipo == .barrera, "el reto llega con tiempo, carro y objetos")
 comprobar(error < 8 && suya.medioAncho == mio.medioAncho && suya.centro.count > 40, "la pista del amigo queda igual (máximo \(Int(error)) puntos de diferencia)")
 comprobar(reto.codigo.count < 1500 && Reto(mensaje: leido?.codigo ?? "") != nil, "el código es corto y se puede reenviar")

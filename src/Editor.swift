@@ -20,18 +20,19 @@ struct Taller {
     }
 
     // Mejor vuelta de cada pista. Si la pista cambia, el tiempo ya no vale.
-    static func record(_ t: Pista.Tipo) -> (tiempo: Double, carro: String)? {
-        let v = caja.double(forKey: "tiempo-" + t.rawValue)
-        return v > 0 ? (v, caja.string(forKey: "tiempo-carro-" + t.rawValue) ?? "skyline") : nil
+    private static func clave(_ t: Pista.Tipo, _ n: Nivel) -> String { t.rawValue + (n == .facil ? "" : "-\(n.rawValue)") }
+    static func record(_ t: Pista.Tipo, _ n: Nivel) -> (tiempo: Double, carro: String)? {
+        let v = caja.double(forKey: "tiempo-" + clave(t, n))
+        return v > 0 ? (v, caja.string(forKey: "tiempo-carro-" + clave(t, n)) ?? "skyline") : nil
     }
-    /// true si es la mejor hasta ahora.
-    @discardableResult static func anotar(_ v: Double, _ c: Carro, _ t: Pista.Tipo) -> Bool {
-        if let r = record(t), r.tiempo <= v { return false }
-        caja.set(v, forKey: "tiempo-" + t.rawValue)
-        caja.set(c.id, forKey: "tiempo-carro-" + t.rawValue)
+    /// true si es la mejor hasta ahora en ese nivel.
+    @discardableResult static func anotar(_ v: Double, _ c: Carro, _ t: Pista.Tipo, _ n: Nivel) -> Bool {
+        if let r = record(t, n), r.tiempo <= v { return false }
+        caja.set(v, forKey: "tiempo-" + clave(t, n))
+        caja.set(c.id, forKey: "tiempo-carro-" + clave(t, n))
         return true
     }
-    static func olvidarRecord(_ t: Pista.Tipo) { caja.removeObject(forKey: "tiempo-" + t.rawValue) }
+    static func olvidarRecord(_ t: Pista.Tipo) { for n in Nivel.allCases { caja.removeObject(forKey: "tiempo-" + clave(t, n)) } }
 
     static var reto: Reto? {
         get { caja.string(forKey: "reto").flatMap { Reto(mensaje: $0) } }

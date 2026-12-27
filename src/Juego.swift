@@ -10,6 +10,19 @@ struct Mando: Equatable {
     var frenoDeMano = false
 }
 
+/// Cuánta ayuda da el carro.
+enum Nivel: Int, CaseIterable {
+    case facil, medio, pro
+    var nombre: String { ["Fácil", "Medio", "Pro"][rawValue] }
+    var explicacion: String {
+        switch self {
+        case .facil: return "Gira y derrapa solo. Nunca hace trompo."
+        case .medio: return "Toca el freno o el freno de mano en la curva para soltar la cola; con gas la sostienes."
+        case .pro: return "Frena antes de la curva, suelta la cola, dale gas y contravolantea. Si te pasas, trompo."
+        }
+    }
+}
+
 struct Punto: Equatable {
     var x, y: Double
     func distancia(_ o: Punto) -> Double { ((x - o.x) * (x - o.x) + (y - o.y) * (y - o.y)).squareRoot() }
@@ -186,6 +199,7 @@ struct Auto {
     static let anguloMaximo = 0.85      // tope del derrape: el carro nunca hace trompo
 
     let carro: Carro
+    let nivel: Nivel
     var mando = Mando()
     var piloto = true                   // maneja solo hasta que alguien toque una tecla
     private(set) var mandoActual = Mando()
@@ -197,6 +211,9 @@ struct Auto {
     private(set) var humo: [Humo] = []
     private var meta: Int?
     private(set) var crono = Cronometro()
+    private(set) var cola = false       // Medio y Pro: la cola va suelta
+    private(set) var trompo = false     // Pro: perdió el carro
+    private var vira = 0.0, volante = 0.0
     private var esperaHumo = 0.0, quieto = 0.0, reversa = 0.0
 
     var velocidad: Double { (vx * vx + vy * vy).squareRoot() }
@@ -209,8 +226,9 @@ struct Auto {
         return 0.3 + 0.7 * t * t * (3 - 2 * t)
     }
 
-    init(carro: Carro, salida: Punto, rumbo: Double) {
+    init(carro: Carro, salida: Punto, rumbo: Double, nivel: Nivel = .facil) {
         self.carro = carro
+        self.nivel = nivel
         x = salida.x
         y = salida.y
         self.rumbo = rumbo
@@ -224,6 +242,18 @@ struct Auto {
         let m = mandoActual
         let giro = min(max(m.giro, -1), 1)
 
+        // El piloto automático y la salida del Dock siempre van con la física fácil.
+        let conAyuda = nivel == .facil || piloto || saliendo
+        if conAyuda { cola = false; trompo = false; vira = 0; volante = 0; manejarFacil(m, giro, dt) } else { manejarSerio(m, giro, dt) }
+        x += vx * dt
+        y += vy * dt
+        darLaVuelta(pista)
+        if piloto || saliendo { crono.soltar() } else { crono.seguir(punto, tiempo, pista) }   // solo cuentan las vueltas de una persona
+        let lado = abs(-vx * sin(rumbo) + vy * cos(rumbo))
+        dejarRastro(dt, derrapa: lado > 70 && velocidad > 110 && (conAyuda || cola || trompo))
+    }
+
+    private mutating func manejarFacil(_ m: Mando, _ giro: Double, _ dt: Double) {
         let antes = vx * cos(rumbo) + vy * sin(rumbo)
         // El carro solo gira si rueda; en reversa el giro se invierte.
         rumbo += giro * (m.frenoDeMano ? 3.0 : 2.6) * min(max(antes / 150, -1), 1) * dt
@@ -254,11 +284,62 @@ struct Auto {
 
         vx = adelante * fx - lado * fy
         vy = adelante * fy + lado * fx
-        x += vx * dt
-        y += vy * dt
-        darLaVuelta(pista)
-        if piloto || saliendo { crono.soltar() } else { crono.seguir(punto, tiempo, pista) }   // solo cuentan las vueltas de una persona
-        dejarRastro(dt, derrapa: abs(lado) > 70 && velocidad > 110)
+    }
+
+    /// Medio y Pro: con agarre el carro va por donde apunta y, si entra muy rápido, se abre. La cola solo se suelta si la provocas.
+    private mutating func manejarSerio(_ m: Mando, _ giro: Double, _ dt: Double) {
+        let pro = nivel == .pro
+        let antes = vx * cos(rumbo) + vy * sin(rumbo)
+        var abierto = 0.0                       // ángulo entre la nariz y hacia dónde va el carro
+        if velocidad > 60 { let c = atan2(vy, vx); abierto = atan2(sin(rumbo - c), cos(rumbo - c)) }
+
+        // Soltar la cola: freno de mano, o frenar girando con velocidad.
+        let provoca = velocidad > 130 && antes > 0 && (m.frenoDeMano || (m.frenar && abs(giro) > 0.4 && antes > carro.maxima * 0.3))
+        if provoca { cola = true }
+        else if cola && !trompo && (velocidad < 90 || (abs(abierto) < 0.12 && (pro || abs(giro) < 0.5 || !m.acelerar))) { cola = false }
+
+        // El volante no llega de golpe: con teclas se puede dosificar a toques.
+        volante += min(max(giro - volante, -9 * dt), 9 * dt)
+        let rueda = min(max(antes / 150, -1), 1)
+        let limite = min(1, (pro ? 340 : 420) / max(abs(antes), 1))      // rápido, dobla menos
+        if !cola {
+            vira += (volante * 2.6 * rueda * limite - vira) * min(12 * dt, 1)
+        } else if !pro {
+            vira = volante * 2.7
+        } else if trompo {
+            vira *= exp(-0.7 * dt)
+        } else {
+            // La cola suelta quiere seguir de largo: más gas o freno de mano, más se abre. Solo el contravolante la sostiene.
+            let empuje = m.frenoDeMano ? 11.0 : m.acelerar ? 14.0 : 2.0
+            vira += (3 * (volante * 2.6 * rueda - vira) + empuje * sin(abierto)) * dt
+        }
+        rumbo += vira * dt
+        abierto += vira * dt
+        if !pro && cola && velocidad > 90 && abs(abierto) > 1.0 { rumbo -= abierto - (abierto < 0 ? -1.0 : 1.0) }
+        if pro && cola && !trompo && abs(abierto) > 1.15 && velocidad > 90 {     // ya casi de lado: no hay quien lo salve
+            trompo = true
+            vira = (abierto < 0 ? -1 : 1) * max(abs(vira), 5.5)
+        }
+
+        let fx = cos(rumbo), fy = sin(rumbo)
+        var adelante = vx * fx + vy * fy
+        var lado = -vx * fy + vy * fx
+        if m.acelerar && !trompo { adelante += carro.potencia * dt }
+        if m.frenar && !trompo { adelante -= (cola ? 260 : 760) * dt }
+        adelante *= exp(-(m.frenoDeMano ? 0.9 : m.acelerar ? 0.55 : 1.2) * dt)
+        let ladoAntes = lado
+        lado *= exp(-(trompo ? 1.7 : cola ? carro.agarreDerrape : carro.agarre * 2.5) * dt)
+        // Derrapar cuesta velocidad, más en Pro.
+        if adelante > 0 && !trompo { adelante = (adelante * adelante + (cola ? (pro ? 0.45 : 0.6) : 0.8) * (ladoAntes * ladoAntes - lado * lado)).squareRoot() }
+        if trompo {
+            adelante *= exp(-1.7 * dt)
+            if velocidad < 80 { trompo = false; cola = false; vira = 0 }
+        } else {
+            let tope = carro.maxima * (tiempo < turboHasta ? 1.6 : 1)
+            adelante = adelante > tope ? tope + (adelante - tope) * exp(-3 * dt) : max(adelante, -170)
+        }
+        vx = adelante * fx - lado * fy
+        vy = adelante * fy + lado * fx
     }
 
     private var turboHasta = -1.0
@@ -356,12 +437,14 @@ struct Auto {
 struct Juego {
     let pista: Pista
     private let salida: Punto, rumbo: Double
+    let nivel: Nivel
     private let objetosIniciales: [Objeto]
     var autos: [Auto]
     private(set) var objetos: [Objeto]
 
-    init(carros: [Carro], pista: Pista, objetos: [Objeto] = [], salida: Punto, rumbo: Double = .pi / 2) {
+    init(carros: [Carro], pista: Pista, objetos: [Objeto] = [], salida: Punto, rumbo: Double = .pi / 2, nivel: Nivel = .facil) {
         self.pista = pista
+        self.nivel = nivel
         self.salida = salida
         self.rumbo = rumbo
         self.objetos = objetos
@@ -369,7 +452,7 @@ struct Juego {
         // Dos carros salen lado a lado.
         autos = carros.enumerated().map { i, c in
             let corrido = (Double(i) - Double(carros.count - 1) / 2) * 80
-            return Auto(carro: c, salida: Punto(x: salida.x + sin(rumbo) * corrido, y: salida.y - cos(rumbo) * corrido), rumbo: rumbo)
+            return Auto(carro: c, salida: Punto(x: salida.x + sin(rumbo) * corrido, y: salida.y - cos(rumbo) * corrido), rumbo: rumbo, nivel: nivel)
         }
     }
 
@@ -381,7 +464,7 @@ struct Juego {
     /// Todos vuelven al Dock y los conos a su puesto.
     mutating func reiniciar() {
         let pilotos = autos.map(\.piloto)
-        self = Juego(carros: autos.map(\.carro), pista: pista, objetos: objetosIniciales, salida: salida, rumbo: rumbo)
+        self = Juego(carros: autos.map(\.carro), pista: pista, objetos: objetosIniciales, salida: salida, rumbo: rumbo, nivel: nivel)
         for i in autos.indices { autos[i].piloto = pilotos[i] }
     }
 

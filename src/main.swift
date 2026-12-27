@@ -144,7 +144,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         cerrarTotal()
         menu.orderOut(nil)
         let p = pista(seleccion.pista), (desde, rumbo) = salida()
-        let e = Escena(Juego(carros: seleccion.escogidos, pista: p, objetos: Taller.objetos(p.tipo, p.ancho, p.alto), salida: desde, rumbo: rumbo), puesto: puesto(), rumbo: rumbo)
+        let e = Escena(Juego(carros: seleccion.escogidos, pista: p, objetos: Taller.objetos(p.tipo, p.ancho, p.alto), salida: desde, rumbo: rumbo, nivel: seleccion.nivelDe(p.tipo)), puesto: puesto(), rumbo: rumbo)
         e.alTeclear = { [weak self] in self?.tecla($0, $1) }
         let w = VentanaTotal(pantalla, vista: e, recibeMouse: true)
         escena = e
@@ -176,7 +176,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func ayuda(_ e: Escena) {
-        let manejo = seleccion.dos ? "J1: flechas + Shift derecho   ·   J2: WASD + Shift izquierdo" : "Flechas o WASD: manejar   ·   Espacio: más derrape"
+        let manejo = seleccion.dos ? "J1: flechas + Shift derecho   ·   J2: WASD + Shift izquierdo" : "Flechas o WASD: manejar   ·   Espacio: freno de mano"
         let v = NSHostingView(rootView: Text(manejo + "   ·   P: que maneje solo   ·   R: reiniciar   ·   Parquea en la P (o Esc): cambiar de carro")
             .font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
             .padding(.horizontal, 18).padding(.vertical, 10).background(.black.opacity(0.65), in: Capsule()).fixedSize())
@@ -233,14 +233,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Abre el menú de compartir del Mac con la imagen y el código. Nada se envía hasta que la persona escoge a quién.
     private func compartir(_ t: Pista.Tipo) {
-        guard let r = Taller.record(t), let vista = menu.contentView else { return }
+        let nivel = seleccion.nivelDe(t)
+        guard let r = Taller.record(t, nivel), let vista = menu.contentView else { return }
         let p = pista(t), c = Carro.con(id: r.carro)
         let objetos = Taller.objetos(t, 1, 1)
         let reto = Reto(centro: p.centro.map { Punto(x: $0.x / p.ancho, y: $0.y / p.alto) }, angosta: t == .montana || (t == .reto && Taller.reto?.angosta == true),
-                        objetos: objetos, tiempo: r.tiempo, carro: c.id)
+                        objetos: objetos, tiempo: r.tiempo, carro: c.id, nivel: nivel)
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("DockRacer-reto.png")
-        try? NSBitmapImageRep(cgImage: Arte.postal(p, c, r.tiempo)).representation(using: .png, properties: [:])?.write(to: f)
-        let texto = "Hice \(Cronometro.texto(r.tiempo)) s en DockRacer. ¿Me ganas? Copia este mensaje y toca «Pegar reto»:\n\(reto.codigo)"
+        try? NSBitmapImageRep(cgImage: Arte.postal(p, c, r.tiempo, nivel)).representation(using: .png, properties: [:])?.write(to: f)
+        let texto = "Hice \(Cronometro.texto(r.tiempo)) s en DockRacer, nivel \(nivel.nombre). ¿Me ganas? Copia este mensaje y toca «Pegar reto»:\n\(reto.codigo)"
         NSSharingServicePicker(items: [texto, f]).show(relativeTo: NSRect(x: 230, y: 60, width: 1, height: 1), of: vista, preferredEdge: .maxY)
     }
 
@@ -254,7 +255,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         Taller.olvidarRecord(.reto)
         seleccion.pista = .reto
         seleccion.version += 1
-        seleccion.aviso = "¡Reto listo! Tienes que bajar de \(Cronometro.texto(r.tiempo)) s."
+        seleccion.aviso = "¡Reto listo! Tienes que bajar de \(Cronometro.texto(r.tiempo)) s en \(r.nivel.nombre)."
     }
 
     // MARK: Editor

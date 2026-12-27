@@ -10,7 +10,7 @@ Un garaje en el Dock. Al tocarlo se abre la puerta, sale el carro y maneja por t
 | Tecla | Hace |
 |---|---|
 | Flechas o WASD | manejar; girar con velocidad ya derrapa |
-| Espacio (o Shift) | derrapar más |
+| Espacio (o Shift) | freno de mano: en Fácil derrapa más; en Medio y Pro suelta la cola |
 | P | que maneje solo |
 | R | reiniciar: carros al Dock y conos a su puesto |
 | Parar en la P, Esc o clic en el garaje | guardar el carro y escoger otro, la pista o los jugadores |
@@ -22,6 +22,11 @@ Al abrir, el carro maneja solo hasta que tocas una tecla. No hay paredes: si sal
 
 **Tu pista:** Esc > "Dibuja la tuya". Se dibuja con el mouse y se cierra sola al soltar. En cualquier pista, o en el
 escritorio libre, se ponen conos (salen volando), llantas y barreras (frenan) y turbos. Un clic sobre algo puesto lo gira.
+
+**Niveles** (cada uno guarda sus propios tiempos):
+- Fácil: gira y derrapa solo; nunca hace trompo.
+- Medio: la cola se suelta con un toque de freno o el freno de mano en la curva, y se sostiene con gas.
+- Pro: hay que frenar antes de la curva; la cola se suelta igual, pero se sostiene con gas y contravolante. Si te pasas, trompo.
 
 **Contra el reloj:** en cualquier pista, el reloj arranca al cruzar la meta; cortar camino no cuenta. Se guarda tu mejor vuelta.
 "Retar a un amigo…" comparte una imagen y un código con la pista, los objetos y el tiempo. Tu amigo copia el mensaje y toca

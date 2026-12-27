@@ -54,15 +54,16 @@ struct Reto: Equatable {
     var objetos: [Objeto]           // x, y de 0 a 1
     var tiempo: Double
     var carro: String
+    var nivel = Nivel.facil
 
-    private struct Plano: Codable { var p: [Int]; var a: Bool; var o: [[Int]]; var t: Int; var c: String }
+    private struct Plano: Codable { var p: [Int]; var a: Bool; var o: [[Int]]; var t: Int; var c: String; var n: Int? }
     private static let marca = "DR1."
 
     var codigo: String {
         let cada = Swift.max(1, centro.count / 70)
         let p = stride(from: 0, to: centro.count, by: cada).flatMap { [Int((centro[$0].x * 2000).rounded()), Int((centro[$0].y * 2000).rounded())] }
         let o = objetos.map { [Objeto.Tipo.allCases.firstIndex(of: $0.tipo)!, Int($0.x * 2000), Int($0.y * 2000), Int($0.rumbo * 100)] }
-        let d = try! JSONEncoder().encode(Plano(p: p, a: angosta, o: o, t: Cronometro.centesimas(tiempo), c: carro))
+        let d = try! JSONEncoder().encode(Plano(p: p, a: angosta, o: o, t: Cronometro.centesimas(tiempo), c: carro, n: nivel.rawValue))
         return Reto.marca + d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }
@@ -74,7 +75,7 @@ struct Reto: Equatable {
         while b.count % 4 != 0 { b += "=" }
         guard let d = Data(base64Encoded: b), let g = try? JSONDecoder().decode(Plano.self, from: d),
               g.p.count % 2 == 0, (24...400).contains(g.p.count), g.p.allSatisfy({ (0...2000).contains($0) }),
-              g.o.count <= 200, (100...360_000).contains(g.t) else { return nil }
+              g.o.count <= 200, let nivel = Nivel(rawValue: g.n ?? 0), (100...360_000).contains(g.t) else { return nil }
         var objetos: [Objeto] = []
         for o in g.o {
             guard o.count == 4, Objeto.Tipo.allCases.indices.contains(o[0]), (0...2000).contains(o[1]), (0...2000).contains(o[2]),
@@ -87,9 +88,10 @@ struct Reto: Equatable {
         self.objetos = objetos
         tiempo = Double(g.t) / 100
         carro = Carro.con(id: g.c).id
+        self.nivel = nivel
     }
 
-    init(centro: [Punto], angosta: Bool, objetos: [Objeto], tiempo: Double, carro: String) {
-        self.centro = centro; self.angosta = angosta; self.objetos = objetos; self.tiempo = tiempo; self.carro = carro
+    init(centro: [Punto], angosta: Bool, objetos: [Objeto], tiempo: Double, carro: String, nivel: Nivel = .facil) {
+        self.centro = centro; self.angosta = angosta; self.objetos = objetos; self.tiempo = tiempo; self.carro = carro; self.nivel = nivel
     }
 }

@@ -209,14 +209,15 @@ final class Escena: NSView {
         for (i, a) in juego.autos.enumerated() {
             guard let v = a.crono.ultima, v != anotadas[i] else { continue }
             anotadas[i] = v
-            if Taller.anotar(v, a.carro, juego.pista.tipo) { fiesta = 4 }
+            if Taller.anotar(v, a.carro, juego.pista.tipo, juego.nivel) { fiesta = 4 }
         }
         turnoTablero += 1
         guard turnoTablero % 3 == 1 else { return }
-        let record = Taller.record(juego.pista.tipo)?.tiempo, meta = juego.pista.tipo == .reto ? Taller.reto?.tiempo : nil
+        let record = Taller.record(juego.pista.tipo, juego.nivel)?.tiempo, meta = juego.pista.tipo == .reto ? Taller.reto?.tiempo : nil
         let lineas = juego.autos.enumerated().map { i, a -> String in
             var t = juego.autos.count == 2 ? "J\(i + 1)  " : ""
             if a.piloto { return t + "Toca una tecla para correr contra el reloj" }
+            if a.trompo { return t + "¡Trompo!" }
             t += a.crono.inicio.map { Cronometro.texto(a.tiempo - $0) } ?? "Cruza la meta para empezar"
             if let u = a.crono.ultima { t += "   última " + Cronometro.texto(u) }
             if juego.autos.count == 2 { return t }

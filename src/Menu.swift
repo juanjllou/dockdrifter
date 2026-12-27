@@ -6,6 +6,7 @@ final class Seleccion: ObservableObject {
     @Published var carros: [String] { didSet { caja.set(carros, forKey: "carros") } }
     @Published var pista: Pista.Tipo { didSet { aviso = ""; caja.set(pista.rawValue, forKey: "pista") } }
     @Published var dos: Bool { didSet { caja.set(dos, forKey: "dos"); if !dos { eligiendo = 0 } } }
+    @Published var nivel: Nivel { didSet { caja.set(nivel.rawValue, forKey: "nivel") } }
     @Published var eligiendo = 0
     @Published var aviso = ""
     @Published var version = 0          // sube al volver del editor, para redibujar las muestras
@@ -15,8 +16,11 @@ final class Seleccion: ObservableObject {
         carros = c.count == 2 ? c : ["skyline", "muscle"]
         pista = Pista.Tipo(rawValue: caja.string(forKey: "pista") ?? "") ?? .libre
         dos = caja.bool(forKey: "dos")
+        nivel = Nivel(rawValue: caja.integer(forKey: "nivel")) ?? .facil
         if pista == .reto && Taller.reto == nil { pista = .libre }
     }
+    /// El reto de un amigo se corre en el nivel en que lo hizo.
+    func nivelDe(_ t: Pista.Tipo) -> Nivel { t == .reto ? Taller.reto?.nivel ?? nivel : nivel }
     var escogidos: [Carro] { (dos ? carros : [carros[0]]).map { Carro.con(id: $0) } }
 }
 
@@ -53,7 +57,7 @@ struct Menu: View {
 
     private func tiempo(_ t: Pista.Tipo) -> String {
         if t == .libre { return "sin reloj" }
-        let mio = Taller.record(t).map { "mejor " + Cronometro.texto($0.tiempo) } ?? "sin tiempo"
+        let mio = Taller.record(t, s.nivelDe(t)).map { "mejor " + Cronometro.texto($0.tiempo) } ?? "sin tiempo"
         return t == .reto ? "a ganar " + Cronometro.texto(Taller.reto?.tiempo ?? 0) + " · " + mio : mio
     }
 
@@ -96,6 +100,13 @@ struct Menu: View {
                     }
                 }
             }
+            HStack(spacing: 12) {
+                Text("Nivel").font(.title2.bold())
+                Picker("", selection: Binding(get: { s.nivelDe(s.pista) }, set: { s.nivel = $0 })) {
+                    ForEach(Nivel.allCases, id: \.self) { Text($0.nombre).tag($0) }
+                }.pickerStyle(.segmented).labelsHidden().fixedSize().disabled(s.pista == .reto)
+                Text(s.nivelDe(s.pista).explicacion).font(.callout).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            }
             Text("Escoge dónde").font(.title2.bold())
             HStack(spacing: 9) {
                 ForEach(Pista.Tipo.allCases.filter { $0 != .reto || Taller.reto != nil }, id: \.self) { t in
@@ -110,7 +121,7 @@ struct Menu: View {
             }
             HStack {
                 Button(s.pista == .mia ? "Dibujar y poner conos…" : "Poner conos y bloqueos…") { editar(s.pista) }.disabled(s.pista == .reto)
-                Button("Retar a un amigo…") { compartir(s.pista) }.disabled(Taller.record(s.pista) == nil)
+                Button("Retar a un amigo…") { compartir(s.pista) }.disabled(Taller.record(s.pista, s.nivelDe(s.pista)) == nil)
                     .help("Comparte tu mejor vuelta y la pista")
                 Button("Pegar reto", action: pegarReto).help("Copia el mensaje de tu amigo y toca aquí")
                 Spacer()
@@ -118,7 +129,7 @@ struct Menu: View {
             HStack {
                 Text(s.aviso).foregroundStyle(.orange)
                 Spacer()
-                Text(s.dos ? "J1: flechas y Shift derecho · J2: WASD y Shift izquierdo" : "Flechas o WASD · Espacio: más derrape").foregroundStyle(.secondary)
+                Text(s.dos ? "J1: flechas y Shift derecho · J2: WASD y Shift izquierdo" : "Flechas o WASD · Espacio: freno de mano").foregroundStyle(.secondary)
                 Button("Arrancar", action: arrancar).buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
             }
         }
