@@ -445,6 +445,9 @@ struct Auto {
     }
     private func conRiel(_ pista: Pista) -> Bool { nivel == .facil && !piloto && !saliendo && !pista.centro.isEmpty }
 
+    /// Cada cono tumbado es un choque, aunque caigan varios seguidos.
+    fileprivate mutating func tumbar() { if !piloto && !saliendo { crono.chocar() } }
+
     /// Un golpe seco cuenta como choque; ir rozando el muro, no. Los rebotes de un mismo golpe son uno solo.
     fileprivate mutating func golpe(_ fuerza: Double) {
         guard fuerza > 90, !piloto, !saliendo else { return }
@@ -619,7 +622,7 @@ struct Juego {
                 autos[i].turbo()
             case .cono:
                 guard autos[i].velocidad > 30 else { continue }
-                if !o.tumbado { autos[i].golpe(.infinity) }
+                if !o.tumbado { autos[i].tumbar() }
                 objetos[k].vx = (autos[i].vx * 1.1 - nx * 90) * pista.talla
                 objetos[k].vy = (autos[i].vy * 1.1 - ny * 90) * pista.talla
                 objetos[k].vueltas = (nx * autos[i].vy - ny * autos[i].vx) > 0 ? 14 : -14

@@ -393,14 +393,15 @@ comprobar(Reto.esViejo("x DR1.abc") && !Reto.esViejo(reto.codigo) && Reto(mensaj
 // La red del teléfono: un corte corto no molesta a nadie, uno largo sí se avisa.
 var corte = Corte()
 comprobar(corte.cambio(ahora: "10.0.0.2", antes: "10.0.0.2", abierto: true) == .nada, "la misma red no reinicia el control")
-comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(1) && corte.vencio(1, ahora: nil), "sin red se espera antes de quitar los códigos")
-comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .nada && corte.vencio(1, ahora: nil), "otro aviso del mismo corte no vuelve a empezar la cuenta")
-comprobar(corte.cambio(ahora: "10.0.0.2", antes: "10.0.0.2", abierto: true) == .nada && !corte.vencio(1, ahora: nil), "si la red vuelve a tiempo, todo sigue igual")
-comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(2) && !corte.vencio(1, ahora: nil) && corte.vencio(2, ahora: nil), "un segundo corte cuenta desde cero")
-comprobar(!corte.vencio(2, ahora: "10.0.0.2") && !corte.vencio(2, ahora: nil), "si la red volvió sin avisar, nadie se desconecta")
+comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(1) && corte.vencio(1, ahora: nil, antes: "10.0.0.2"), "sin red se espera antes de quitar los códigos")
+comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .nada && corte.vencio(1, ahora: nil, antes: "10.0.0.2"), "otro aviso del mismo corte no vuelve a empezar la cuenta")
+comprobar(corte.cambio(ahora: "10.0.0.2", antes: "10.0.0.2", abierto: true) == .nada && !corte.vencio(1, ahora: nil, antes: "10.0.0.2"), "si la red vuelve a tiempo, todo sigue igual")
+comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(2) && !corte.vencio(1, ahora: nil, antes: "10.0.0.2") && corte.vencio(2, ahora: nil, antes: "10.0.0.2"), "un segundo corte cuenta desde cero")
+comprobar(!corte.vencio(2, ahora: "10.0.0.2", antes: "10.0.0.2") && !corte.vencio(2, ahora: nil, antes: "10.0.0.2"), "si la red volvió sin avisar, nadie se desconecta")
 comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(3), "y el corte siguiente se vuelve a contar")
 corte.olvidar()
-comprobar(!corte.vencio(3, ahora: nil) && corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(4), "apagar el control borra la cuenta que venía")
+comprobar(!corte.vencio(3, ahora: nil, antes: "10.0.0.2") && corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(4), "apagar el control borra la cuenta que venía")
+comprobar(corte.vencio(4, ahora: "10.0.0.7", antes: "10.0.0.2") && !corte.vencio(4, ahora: nil, antes: "10.0.0.2"), "si la red volvió sin avisar con otra dirección, los códigos se renuevan")
 comprobar(corte.cambio(ahora: "10.0.0.2", antes: nil, abierto: false) == .abrir, "después de un corte largo se abre otra vez")
 comprobar(corte.cambio(ahora: "10.0.0.7", antes: "10.0.0.2", abierto: true) == .abrir, "con otra dirección se abre otra vez")
 
@@ -461,6 +462,8 @@ comprobar(limpias.count >= 2 && limpias.allSatisfy { $0.choques == 0 }, "manejan
 comprobar(!golpeadas.isEmpty && golpeadas.allSatisfy { (1...4).contains($0.choques) }, "estrellarse contra las llantas cuenta, y un golpe es uno solo \(golpeadas.map(\.choques))")
 comprobar(golpeadas.count == caras.count && zip(golpeadas, caras).allSatisfy { abs($1.tiempo - $0.tiempo - Double($0.choques)) < 1e-6 && $0.choques == $1.choques }, "si suman, cada choque vale un segundo exacto; si no, el tiempo no cambia")
 comprobar(vueltas(.ovalo, conito, castigo: 0).reduce(0) { $0 + $1.choques } == 1, "un cono tumbado cuenta una vez, no cada vez que se pisa")
+let fila = (0..<3).map { k in let c = calle.centro[calle.seguir(calle.centro.count / 4, Double(k) * 45)]; return Objeto(tipo: .cono, x: c.x, y: c.y) }
+comprobar(vueltas(.ovalo, fila, castigo: 0).first?.choques == 3, "tres conos seguidos son tres choques")
 comprobar(vueltas(.ovalo, muralla, castigo: 1, piloto: true).isEmpty, "el piloto automático no suma choques")
 var marcador = Cronometro()
 marcador.castigo = 1

@@ -86,7 +86,7 @@ final class Telefono {
         case .esperar(let n):
             // Sin red por un rato largo: los códigos ya no sirven, y el menú lo dice en vez de seguir mostrándolos.
             DispatchQueue.main.asyncAfter(deadline: .now() + espera) { [weak self] in
-                guard let self, red != nil, paginas != nil, corte.vencio(n, ahora: direccion()) else { return }
+                guard let self, red != nil, paginas != nil, corte.vencio(n, ahora: direccion(), antes: ip) else { return }
                 cerrar()
                 deNuevo()
             }
