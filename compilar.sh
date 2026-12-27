@@ -32,7 +32,7 @@ cp Info.plist "$app/Contents/Info.plist"
 "$app/Contents/MacOS/DockDrifter" --revisar-menu > "$tmp/menu.txt" 2>&1 || {
     cat "$tmp/menu.txt"
     if grep -q FALLA "$tmp/menu.txt"; then echo "El menú no se ve completo: no se instaló nada."
-    else echo "No se pudo abrir una ventana para revisar el menú. Hazlo con tu sesión de Mac abierta: no se instaló nada."; fi
+    else echo "La revisión del menú no terminó: no se instaló nada. Lo más común es no tener la sesión de Mac abierta; si lo está, mira el mensaje de arriba."; fi
     exit 1
 }
 "$app/Contents/MacOS/DockDrifter" --icono "$tmp/Garaje.iconset"

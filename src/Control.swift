@@ -103,3 +103,22 @@ enum Peticion {
         return (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255, using: &g)) }.joined()
     }
 }
+
+/// Qué hacer cuando cambia la red. Un corte corto que vuelve con la misma dirección no toca nada: el teléfono se reconecta solo.
+struct Corte {
+    enum Paso: Equatable { case nada, abrir, esperar(Int) }
+    private var numero = 0, sinRed = false
+
+    mutating func cambio(ahora: String?, antes: String?, abierto: Bool) -> Paso {
+        guard let ahora else {
+            if sinRed || !abierto { return .nada }      // ya se está contando este corte
+            sinRed = true
+            numero += 1
+            return .esperar(numero)
+        }
+        sinRed = false
+        return ahora != antes || !abierto ? .abrir : .nada
+    }
+    /// true si ese mismo corte no ha terminado. Uno nuevo empieza a contar desde cero.
+    func sigue(_ n: Int) -> Bool { sinRed && n == numero }
+}

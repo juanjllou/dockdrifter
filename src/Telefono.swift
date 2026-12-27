@@ -30,6 +30,7 @@ final class Telefono {
 
     private(set) var enlaces: [String] = []
     var conectados: [Bool] { puestos.prefix(activos).map { $0.mano != nil } }
+    private var corte = Corte()
     var direccion: () -> String? = Telefono.direccion, espera = 6.0      // las pruebas las cambian
     var alCambiar: ((String) -> Void)?
     var ficha: ((Int) -> Ficha)?
@@ -79,16 +80,16 @@ final class Telefono {
     }
 
     func cambioLaRed() {
-        if let d = direccion() {
-            if d != ip || paginas == nil { cerrar(); deNuevo() }
-            return
-        }
-        // Sin red por un rato largo: los códigos ya no sirven, y el menú lo dice en vez de seguir mostrándolos.
-        let antes = red
-        DispatchQueue.main.asyncAfter(deadline: .now() + espera) { [weak self] in
-            guard let self, red != nil, red === antes, paginas != nil, direccion() == nil else { return }
-            cerrar()
-            deNuevo()
+        switch corte.cambio(ahora: direccion(), antes: ip, abierto: paginas != nil) {
+        case .nada: break
+        case .abrir: cerrar(); deNuevo()
+        case .esperar(let n):
+            // Sin red por un rato largo: los códigos ya no sirven, y el menú lo dice en vez de seguir mostrándolos.
+            DispatchQueue.main.asyncAfter(deadline: .now() + espera) { [weak self] in
+                guard let self, red != nil, paginas != nil, corte.sigue(n) else { return }
+                cerrar()
+                deNuevo()
+            }
         }
     }
 
