@@ -23,12 +23,17 @@ Al abrir, el carro maneja solo hasta que tocas una tecla. No hay paredes: si sal
 **Tu pista:** Esc > "Dibuja la tuya". Se dibuja con el mouse y se cierra sola al soltar. En cualquier pista, o en el
 escritorio libre, se ponen conos (salen volando), llantas y barreras (frenan) y turbos. Un clic sobre algo puesto lo gira.
 
+**Contra el reloj:** en cualquier pista, el reloj arranca al cruzar la meta; cortar camino no cuenta. Se guarda tu mejor vuelta.
+"Retar a un amigo…" comparte una imagen y un código con la pista, los objetos y el tiempo. Tu amigo copia el mensaje y toca
+"Pegar reto". La pista se ajusta a cada pantalla, así que los tiempos solo son parejos entre pantallas de tamaño parecido.
+
 Con ⌘Tab a otra app: si el carro maneja solo, sigue dando vueltas encima de tu trabajo; si lo manejabas tú, se pausa.
 
 ## Código
 | Archivo | Qué tiene |
 |---|---|
 | `src/Juego.swift` | física, pistas, objetos y piloto automático, sin dibujo |
+| `src/Tiempos.swift` | cronómetro y retos |
 | `src/Dibujo.swift` | todo el arte, hecho con formas propias |
 | `src/Escena.swift` | la ventana transparente y las capas |
 | `src/Editor.swift`, `src/Menu.swift` | dibujar la pista y escoger |

@@ -12,7 +12,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Probando la lógica…"
-xcrun swiftc -O src/Juego.swift pruebas/main.swift -o "$tmp/pruebas"
+xcrun swiftc -O src/Juego.swift src/Tiempos.swift pruebas/main.swift -o "$tmp/pruebas"
 "$tmp/pruebas"
 
 echo "Compilando la app…"

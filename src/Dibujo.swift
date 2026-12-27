@@ -366,6 +366,28 @@ enum Arte {
         }
     }
 
+    /// La imagen que se comparte: la pista, el carro y el tiempo.
+    static func postal(_ p: Pista, _ c: Carro, _ tiempo: Double) -> CGImage {
+        imagen(1080, 1080, escala: 1) {
+            NSGradient(starting: color(0x0D1018), ending: color(0x243250))!.draw(in: NSRect(x: 0, y: 0, width: 1080, height: 1080), angle: 90)
+            func texto(_ t: String, _ tam: Double, _ y: Double, _ tinta: NSColor, _ peso: NSFont.Weight = .bold) {
+                let a = NSAttributedString(string: t, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: tam, weight: peso), .foregroundColor: tinta])
+                a.draw(at: NSPoint(x: 540 - a.size().width / 2, y: y))
+            }
+            texto("DockRacer", 44, 985, color(0xFFD43A), .heavy)
+            NSGraphicsContext.saveGraphicsState()
+            let k = min(960 / p.ancho, 560 / p.alto), t = NSAffineTransform()
+            t.translateX(by: 540 - p.ancho * k / 2, yBy: 680 - p.alto * k / 2)
+            t.scale(by: k)
+            t.concat()
+            pista(p)
+            NSGraphicsContext.restoreGraphicsState()
+            retrato(c).draw(in: NSRect(x: 540 - 124, y: 290, width: 248, height: 136))
+            texto(Cronometro.texto(tiempo) + " s", 130, 130, .white, .heavy)
+            texto("¿Me ganas?", 52, 55, color(0x9DB4E0))
+        }
+    }
+
     // MARK: - Icono del Dock: el garaje
 
     /// El carro visto de frente, parado en el garaje. `luces` de 0 a 1.

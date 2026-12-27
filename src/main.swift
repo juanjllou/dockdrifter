@@ -29,7 +29,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.delegate = self
         menu.contentViewController = NSHostingController(rootView: Menu(s: seleccion, pistaDe: { [unowned self] in self.pista($0) },
                                                                        arrancar: { [unowned self] in self.jugar() },
-                                                                       editar: { [unowned self] in self.editar($0) }))
+                                                                       editar: { [unowned self] in self.editar($0) },
+                                                                       compartir: { [unowned self] in self.compartir($0) },
+                                                                       pegarReto: { [unowned self] in self.pegarReto() }))
         menu.center()
         jugar()
     }
@@ -88,7 +90,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func pista(_ t: Pista.Tipo) -> Pista {
         let f = pantalla.frame, v = pantalla.visibleFrame
-        return Pista(t, ancho: f.width, alto: f.height, piso: v.minY - f.minY, techo: f.maxY - v.maxY, trazo: Taller.trazo)
+        let reto = t == .reto ? Taller.reto : nil
+        return Pista(t, ancho: f.width, alto: f.height, piso: v.minY - f.minY, techo: f.maxY - v.maxY,
+                     trazo: reto?.centro ?? Taller.trazo, angosta: reto?.angosta ?? false)
     }
 
     private func recordarIcono() {
@@ -223,6 +227,34 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case 35: escena?.alternarPiloto()       // P
         default: break
         }
+    }
+
+    // MARK: Retos
+
+    /// Abre el menú de compartir del Mac con la imagen y el código. Nada se envía hasta que la persona escoge a quién.
+    private func compartir(_ t: Pista.Tipo) {
+        guard let r = Taller.record(t), let vista = menu.contentView else { return }
+        let p = pista(t), c = Carro.con(id: r.carro)
+        let objetos = Taller.objetos(t, 1, 1)
+        let reto = Reto(centro: p.centro.map { Punto(x: $0.x / p.ancho, y: $0.y / p.alto) }, angosta: t == .montana || (t == .reto && Taller.reto?.angosta == true),
+                        objetos: objetos, tiempo: r.tiempo, carro: c.id)
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("DockRacer-reto.png")
+        try? NSBitmapImageRep(cgImage: Arte.postal(p, c, r.tiempo)).representation(using: .png, properties: [:])?.write(to: f)
+        let texto = "Hice \(Cronometro.texto(r.tiempo)) s en DockRacer. ¿Me ganas? Copia este mensaje y toca «Pegar reto»:\n\(reto.codigo)"
+        NSSharingServicePicker(items: [texto, f]).show(relativeTo: NSRect(x: 230, y: 60, width: 1, height: 1), of: vista, preferredEdge: .maxY)
+    }
+
+    private func pegarReto() {
+        guard let r = NSPasteboard.general.string(forType: .string).flatMap({ Reto(mensaje: $0) }) else {
+            seleccion.aviso = "No hay un reto copiado. Copia el mensaje completo de tu amigo."
+            return
+        }
+        Taller.reto = r
+        Taller.guardar(r.objetos, .reto, 1, 1)
+        Taller.olvidarRecord(.reto)
+        seleccion.pista = .reto
+        seleccion.version += 1
+        seleccion.aviso = "¡Reto listo! Tienes que bajar de \(Cronometro.texto(r.tiempo)) s."
     }
 
     // MARK: Editor

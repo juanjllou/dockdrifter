@@ -62,6 +62,8 @@ final class Escena: NSView {
     private let capaMarcas = CALayer(), capaObjetos = CALayer(), capaHumo = CALayer()
     private var carros: [CapasDeCarro] = [], objetos: [CALayer] = [], humo: [CALayer] = []
     private var trazos: [Trazo?] = []
+    private let tablero = CATextLayer()
+    private var anotadas: [Double?] = [], turnoTablero = 0, fiesta = 0.0
     private let imagenHumo = Arte.halo(0xF2F2F5, 0.75)
 
     /// Una marca de llantas en curso; al terminar se desvanece sola.
@@ -137,6 +139,17 @@ final class Escena: NSView {
         raiz.addSublayer(capaHumo)
         for c in carros { raiz.addSublayer(c.todo) }
         trazos = juego.autos.map { _ in nil }
+        anotadas = trazos.map { _ in nil }
+        if !juego.pista.centro.isEmpty {
+            tablero.frame = CGRect(x: bounds.midX - 260, y: bounds.maxY - 34 - 30 * Double(juego.autos.count) - 80, width: 520, height: 30 * Double(juego.autos.count) + 8)
+            tablero.backgroundColor = color(0x05070C, 0.7).cgColor
+            tablero.cornerRadius = 12
+            tablero.font = NSFont.monospacedDigitSystemFont(ofSize: 20, weight: .semibold)
+            tablero.fontSize = 20
+            tablero.alignmentMode = .center
+            tablero.contentsScale = 2
+            raiz.addSublayer(tablero)
+        }
         pintar()
     }
     required init?(coder: NSCoder) { nil }
@@ -163,6 +176,7 @@ final class Escena: NSView {
         }
         juego.avanzar(dt)
         pintar()
+        cronometrar(dt)
     }
 
     /// Los carros se meten al garaje: van al icono del Dock y se achican.
@@ -187,6 +201,34 @@ final class Escena: NSView {
     func reiniciar() {
         juego.reiniciar()
         pintar()
+    }
+
+    private func cronometrar(_ dt: Double) {
+        guard !juego.pista.centro.isEmpty else { return }
+        fiesta -= dt
+        for (i, a) in juego.autos.enumerated() {
+            guard let v = a.crono.ultima, v != anotadas[i] else { continue }
+            anotadas[i] = v
+            if Taller.anotar(v, a.carro, juego.pista.tipo) { fiesta = 4 }
+        }
+        turnoTablero += 1
+        guard turnoTablero % 3 == 1 else { return }
+        let record = Taller.record(juego.pista.tipo)?.tiempo, meta = juego.pista.tipo == .reto ? Taller.reto?.tiempo : nil
+        let lineas = juego.autos.enumerated().map { i, a -> String in
+            var t = juego.autos.count == 2 ? "J\(i + 1)  " : ""
+            if a.piloto { return t + "Toca una tecla para correr contra el reloj" }
+            t += a.crono.inicio.map { Cronometro.texto(a.tiempo - $0) } ?? "Cruza la meta para empezar"
+            if let u = a.crono.ultima { t += "   última " + Cronometro.texto(u) }
+            if juego.autos.count == 2 { return t }
+            if let record { t += "   mejor " + Cronometro.texto(record) }
+            if let meta { t += "   reto " + Cronometro.texto(meta) }
+            return t
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        tablero.string = lineas.joined(separator: "\n")
+        tablero.foregroundColor = (fiesta > 0 ? color(0x5CFF9A) : .white).cgColor
+        CATransaction.commit()
     }
 
     func alternarPiloto() {

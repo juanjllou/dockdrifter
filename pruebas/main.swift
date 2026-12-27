@@ -72,7 +72,7 @@ correr(&recta, 10)
 comprobar(recta.autos[0].humo.isEmpty && recta.autos[0].velocidad < 10, "sin teclas se detiene y el humo se va")
 
 // El piloto recorre cada pista con cada carro.
-for tipo in Pista.Tipo.allCases {
+for tipo in Pista.Tipo.allCases where tipo != .reto {
     for carro in Carro.todos {
         var k = nuevo(tipo, [carro])
         var derrapes = 0, quieto = 0, peor = 0, lejos = 0, cuadros = 0
@@ -144,6 +144,51 @@ g.autos[0].mando = Mando(acelerar: true)
 var conto = false
 correr(&g, 1.5) { if $0.autos[0].velocidad > 200 { conto = conto || $0.parqueado(en: $0.autos[0].punto) } }
 comprobar(!conto, "pasar rápido por el puesto no lo parquea")
+
+// Cronómetro: se sigue la línea a velocidad fija y se compara con el largo real.
+for tipo in [Pista.Tipo.ovalo, .ocho, .montana, .mia] {
+    let p = nuevo(tipo).pista, c = p.centro, n = c.count
+    let largo = c.indices.reduce(0) { $0 + c[$1].distancia(c[($1 + 1) % n]) }
+    func recorrer(_ k: inout Cronometro, _ indices: [Int], _ t: inout Double) {
+        for i in indices {
+            let a = c[i % n], b = c[(i + 1) % n], d = a.distancia(b)
+            for q in 0..<4 {
+                k.seguir(Punto(x: a.x + (b.x - a.x) * Double(q) / 4, y: a.y + (b.y - a.y) * Double(q) / 4), t, p)
+                t += d / 4 / 400
+            }
+        }
+    }
+    var k = Cronometro(), t = 10.0
+    recorrer(&k, Array((n / 2)...(n * 2 + 4)), &t)
+    let real = largo / 400
+    let bien = k.ultima.map { abs($0 - real) < real * 0.04 } ?? false
+    comprobar(bien, "mide la vuelta completa · \(tipo.nombre)" + (bien ? "" : " \(String(describing: k.ultima)) vs \(real)"))
+    var corto = Cronometro()
+    recorrer(&corto, Array(0...(n / 4)) + Array((n * 3 / 4)...(n + 3)), &t)
+    comprobar(corto.ultima == nil, "cortar camino no cuenta · \(tipo.nombre)")
+}
+var solo = nuevo(.ovalo)
+correr(&solo, 30)
+comprobar(solo.autos[0].crono.ultima == nil, "las vueltas del piloto automático no cuentan")
+comprobar(Cronometro.texto(9.876) == "9,87" && Cronometro.texto(75.5) == "1:15,50", "el tiempo se lee bien")
+
+comprobar((1...20000).allSatisfy { Cronometro.centesimas(Double($0) / 100) == $0 }, "ningún tiempo pierde una centésima al mostrarse")
+
+// Retos entre amigos.
+let mio = nuevo(.montana).pista
+let reto = Reto(centro: mio.centro.map { Punto(x: $0.x / ancho, y: $0.y / alto) }, angosta: true,
+                objetos: [Objeto(tipo: .cono, x: 0.5, y: 0.25), Objeto(tipo: .barrera, x: 0.1, y: 0.9, rumbo: -1.5)], tiempo: 12.34, carro: "turbo")
+let leido = Reto(mensaje: "Hola, ¿me ganas?\n\(reto.codigo)\nchao")
+let suya = Pista(.reto, ancho: ancho, alto: alto, piso: 80, techo: 30, trazo: leido?.centro ?? [], angosta: true)
+let error = suya.centro.map { mio.cercano($0).distancia }.max() ?? 999
+comprobar(leido?.tiempo == 12.34 && leido?.carro == "turbo" && leido?.objetos.count == 2 && leido?.objetos[1].tipo == .barrera, "el reto llega con tiempo, carro y objetos")
+comprobar(error < 8 && suya.medioAncho == mio.medioAncho && suya.centro.count > 40, "la pista del amigo queda igual (máximo \(Int(error)) puntos de diferencia)")
+comprobar(reto.codigo.count < 1500 && Reto(mensaje: leido?.codigo ?? "") != nil, "el código es corto y se puede reenviar")
+func malo(_ json: String) -> Bool { Reto(mensaje: "DR1." + Data(json.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")) == nil }
+let pts = Array(repeating: "5", count: 40).joined(separator: ",")
+comprobar(Reto(mensaje: "hola") == nil && Reto(mensaje: String(reto.codigo.prefix(200))) == nil && malo("{\"p\":[\(pts),99999,1],\"a\":false,\"o\":[],\"t\":900,\"c\":\"x\"}")
+          && malo("{\"p\":[\(pts)],\"a\":false,\"o\":[[9,1,1,1]],\"t\":900,\"c\":\"x\"}") && malo("{\"p\":[\(pts)],\"a\":false,\"o\":[],\"t\":-5,\"c\":\"x\"}"),
+          "un reto dañado o tramposo se rechaza")
 
 // El piloto se zafa de un bloqueo en la mitad de la pista.
 let bloqueos = [Objeto(tipo: .barrera, x: 1000, y: 700), Objeto(tipo: .llantas, x: 500, y: 300), Objeto(tipo: .barrera, x: 300, y: 600, rumbo: 1.57)]

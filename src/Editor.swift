@@ -18,6 +18,25 @@ struct Taller {
         let g = o.map { Guardado(tipo: $0.tipo.rawValue, x: $0.x / ancho, y: $0.y / alto, rumbo: $0.rumbo) }
         caja.set(try? JSONEncoder().encode(g), forKey: "objetos-" + t.rawValue)
     }
+
+    // Mejor vuelta de cada pista. Si la pista cambia, el tiempo ya no vale.
+    static func record(_ t: Pista.Tipo) -> (tiempo: Double, carro: String)? {
+        let v = caja.double(forKey: "tiempo-" + t.rawValue)
+        return v > 0 ? (v, caja.string(forKey: "tiempo-carro-" + t.rawValue) ?? "skyline") : nil
+    }
+    /// true si es la mejor hasta ahora.
+    @discardableResult static func anotar(_ v: Double, _ c: Carro, _ t: Pista.Tipo) -> Bool {
+        if let r = record(t), r.tiempo <= v { return false }
+        caja.set(v, forKey: "tiempo-" + t.rawValue)
+        caja.set(c.id, forKey: "tiempo-carro-" + t.rawValue)
+        return true
+    }
+    static func olvidarRecord(_ t: Pista.Tipo) { caja.removeObject(forKey: "tiempo-" + t.rawValue) }
+
+    static var reto: Reto? {
+        get { caja.string(forKey: "reto").flatMap { Reto(mensaje: $0) } }
+        set { caja.set(newValue?.codigo, forKey: "reto") }
+    }
 }
 
 final class EstadoEditor: ObservableObject {
@@ -37,6 +56,7 @@ final class Editor: NSView {
     private let hacerPista: ([Punto]) -> Pista
     private(set) var pista: Pista
     private(set) var objetos: [Objeto]
+    private var alEntrar: [Objeto]
     private var crudo: [Punto] = []
     private var agarrado: Int?, movido = false
     var alSalir: (() -> Void)?
@@ -46,6 +66,7 @@ final class Editor: NSView {
         self.hacerPista = hacerPista
         pista = hacerPista(Taller.trazo)
         objetos = Taller.objetos(tipo, tamano.width, tamano.height)
+        alEntrar = objetos
         estado = EstadoEditor(dibuja: tipo == .mia)
         super.init(frame: NSRect(origin: .zero, size: tamano))
     }
@@ -128,6 +149,7 @@ final class Editor: NSView {
             if let nueva = Pista.desdeTrazo(crudo) {
                 Taller.trazo = nueva.map { Punto(x: $0.x / bounds.width, y: $0.y / bounds.height) }
                 pista = hacerPista(Taller.trazo)
+                Taller.olvidarRecord(tipo)
                 estado.aviso = "¡Lista! Vuelve a dibujar para cambiarla, o ponle conos y bloqueos."
             } else {
                 estado.aviso = "Muy corta: dibuja una vuelta más grande."
@@ -146,7 +168,11 @@ final class Editor: NSView {
         guardar()
         needsDisplay = true
     }
-    private func guardar() { Taller.guardar(objetos, tipo, bounds.width, bounds.height) }
+    private func guardar() {
+        if objetos != alEntrar { Taller.olvidarRecord(tipo) }
+        alEntrar = objetos
+        Taller.guardar(objetos, tipo, bounds.width, bounds.height)
+    }
 }
 
 struct BarraEditor: View {

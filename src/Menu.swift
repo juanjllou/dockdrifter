@@ -4,9 +4,10 @@ import SwiftUI
 final class Seleccion: ObservableObject {
     private let caja = UserDefaults.standard
     @Published var carros: [String] { didSet { caja.set(carros, forKey: "carros") } }
-    @Published var pista: Pista.Tipo { didSet { caja.set(pista.rawValue, forKey: "pista") } }
+    @Published var pista: Pista.Tipo { didSet { aviso = ""; caja.set(pista.rawValue, forKey: "pista") } }
     @Published var dos: Bool { didSet { caja.set(dos, forKey: "dos"); if !dos { eligiendo = 0 } } }
     @Published var eligiendo = 0
+    @Published var aviso = ""
     @Published var version = 0          // sube al volver del editor, para redibujar las muestras
 
     init() {
@@ -14,6 +15,7 @@ final class Seleccion: ObservableObject {
         carros = c.count == 2 ? c : ["skyline", "muscle"]
         pista = Pista.Tipo(rawValue: caja.string(forKey: "pista") ?? "") ?? .libre
         dos = caja.bool(forKey: "dos")
+        if pista == .reto && Taller.reto == nil { pista = .libre }
     }
     var escogidos: [Carro] { (dos ? carros : [carros[0]]).map { Carro.con(id: $0) } }
 }
@@ -23,6 +25,8 @@ struct Menu: View {
     let pistaDe: (Pista.Tipo) -> Pista
     let arrancar: () -> Void
     let editar: (Pista.Tipo) -> Void
+    let compartir: (Pista.Tipo) -> Void
+    let pegarReto: () -> Void
 
     private func tarjeta<C: View>(_ activa: Bool, _ marca: String? = nil, _ accion: @escaping () -> Void, @ViewBuilder _ contenido: () -> C) -> some View {
         Button(action: accion) {
@@ -45,6 +49,12 @@ struct Menu: View {
         guard s.dos else { return nil }
         let quienes = [0, 1].filter { s.carros[$0] == id }.map { "J\($0 + 1)" }
         return quienes.isEmpty ? nil : quienes.joined(separator: " ")
+    }
+
+    private func tiempo(_ t: Pista.Tipo) -> String {
+        if t == .libre { return "sin reloj" }
+        let mio = Taller.record(t).map { "mejor " + Cronometro.texto($0.tiempo) } ?? "sin tiempo"
+        return t == .reto ? "a ganar " + Cronometro.texto(Taller.reto?.tiempo ?? 0) + " · " + mio : mio
     }
 
     private func muestra(_ t: Pista.Tipo) -> some View {
@@ -88,17 +98,25 @@ struct Menu: View {
             }
             Text("Escoge dónde").font(.title2.bold())
             HStack(spacing: 9) {
-                ForEach(Pista.Tipo.allCases, id: \.self) { t in
+                ForEach(Pista.Tipo.allCases.filter { $0 != .reto || Taller.reto != nil }, id: \.self) { t in
                     tarjeta(s.pista == t, nil, { s.pista = t; if t == .mia && Taller.trazo.isEmpty { editar(t) } }) {
                         VStack(spacing: 5) {
                             muestra(t)
-                            Text(t == .mia && Taller.trazo.isEmpty ? "Dibuja la tuya" : t.nombre).font(.callout.bold()).lineLimit(1)
+                            Text(t == .mia && Taller.trazo.isEmpty ? "Dibuja la tuya" : t.nombre).font(.callout.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(tiempo(t)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                         }
                     }
                 }
             }
             HStack {
-                Button(s.pista == .mia ? "Dibujar y poner conos…" : "Poner conos y bloqueos…") { editar(s.pista) }
+                Button(s.pista == .mia ? "Dibujar y poner conos…" : "Poner conos y bloqueos…") { editar(s.pista) }.disabled(s.pista == .reto)
+                Button("Retar a un amigo…") { compartir(s.pista) }.disabled(Taller.record(s.pista) == nil)
+                    .help("Comparte tu mejor vuelta y la pista")
+                Button("Pegar reto", action: pegarReto).help("Copia el mensaje de tu amigo y toca aquí")
+                Spacer()
+            }
+            HStack {
+                Text(s.aviso).foregroundStyle(.orange)
                 Spacer()
                 Text(s.dos ? "J1: flechas y Shift derecho · J2: WASD y Shift izquierdo" : "Flechas o WASD · Espacio: más derrape").foregroundStyle(.secondary)
                 Button("Arrancar", action: arrancar).buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)

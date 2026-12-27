@@ -38,7 +38,7 @@ struct Carro {
 /// Una pista es la línea del centro, cerrada, más un ancho. Sin línea = todo el escritorio.
 struct Pista {
     enum Tipo: String, CaseIterable {
-        case libre, ovalo, ocho, montana, mia
+        case libre, ovalo, ocho, montana, mia, reto
         var nombre: String {
             switch self {
             case .libre: return "Escritorio libre"
@@ -46,6 +46,7 @@ struct Pista {
             case .ocho: return "El ocho"
             case .montana: return "Montaña"
             case .mia: return "Tu pista"
+            case .reto: return "Reto de un amigo"
             }
         }
     }
@@ -56,13 +57,13 @@ struct Pista {
     let medioAncho: Double
 
     /// `piso` y `techo`: franjas del Dock y de la barra de menús que la pista no pisa.
-    /// `trazo`: solo para `.mia`, los puntos que dibujó el jugador, de 0 a 1.
-    init(_ tipo: Tipo, ancho: Double, alto: Double, piso: Double = 0, techo: Double = 0, trazo: [Punto] = []) {
+    /// `trazo`: solo para `.mia` y `.reto`, los puntos dibujados, de 0 a 1.
+    init(_ tipo: Tipo, ancho: Double, alto: Double, piso: Double = 0, techo: Double = 0, trazo: [Punto] = [], angosta: Bool = false) {
         self.tipo = tipo
         self.ancho = ancho
         self.alto = alto
         let util = alto - piso - techo
-        let medio = min(ancho, util) * (tipo == .montana ? 0.075 : 0.095)
+        let medio = min(ancho, util) * (angosta || tipo == .montana ? 0.075 : 0.095)
         medioAncho = medio
         let orilla = medio + min(ancho, util) * 0.03
         let rx = ancho / 2 - orilla, ry = util / 2 - orilla
@@ -71,7 +72,7 @@ struct Pista {
         switch tipo {
         case .libre:
             centro = []
-        case .mia:
+        case .mia, .reto:
             centro = trazo.map { Punto(x: $0.x * ancho, y: $0.y * alto) }
         case .ovalo:
             centro = (0..<160).map { i in
@@ -93,7 +94,7 @@ struct Pista {
     }
 
     /// Catmull-Rom cerrado: une los puntos guía con curvas.
-    private static func suavizar(_ p: [Punto], pasos: Int = 14) -> [Punto] {
+    static func suavizar(_ p: [Punto], pasos: Int = 14) -> [Punto] {
         let n = p.count
         return (0..<n).flatMap { i -> [Punto] in
             let a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n], d = p[(i + 2) % n]
@@ -195,6 +196,7 @@ struct Auto {
     private(set) var ruedas: (Punto, Punto)?    // llantas traseras, solo si derrapa
     private(set) var humo: [Humo] = []
     private var meta: Int?
+    private(set) var crono = Cronometro()
     private var esperaHumo = 0.0, quieto = 0.0, reversa = 0.0
 
     var velocidad: Double { (vx * vx + vy * vy).squareRoot() }
@@ -255,6 +257,7 @@ struct Auto {
         x += vx * dt
         y += vy * dt
         darLaVuelta(pista)
+        if piloto || saliendo { crono.soltar() } else { crono.seguir(punto, tiempo, pista) }   // solo cuentan las vueltas de una persona
         dejarRastro(dt, derrapa: abs(lado) > 70 && velocidad > 110)
     }
 
