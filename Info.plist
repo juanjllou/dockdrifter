@@ -2,9 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleExecutable</key><string>DockRacer</string>
-    <key>CFBundleIdentifier</key><string>ai.myzima.dockracer</string>
-    <key>CFBundleName</key><string>DockRacer</string>
+    <key>CFBundleExecutable</key><string>DockDrifter</string>
+    <key>CFBundleIdentifier</key><string>ai.myzima.dockdrifter</string>
+    <key>CFBundleName</key><string>DockDrifter</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>Garaje</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>

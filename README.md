@@ -1,9 +1,9 @@
-# DockRacer (v2)
+# DockDrifter (v2)
 
 Un garaje en el Dock. Al tocarlo se abre la puerta, sale el carro y maneja por toda la pantalla. Para uso personal.
 
 ## Abrir
-1. La primera vez: doble clic en `Compilar.command`. Prueba la lógica, arma `DockRacer.app` en `~/Applications` y la abre.
+1. La primera vez: doble clic en `Compilar.command`. Prueba la lógica, arma `DockDrifter.app` en `~/Applications` y la abre.
 2. Después: ábrela desde Spotlight, o déjala fija en el Dock (clic derecho en el icono > Opciones > Mantener en el Dock).
 
 ## Jugar

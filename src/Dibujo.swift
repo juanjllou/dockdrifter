@@ -374,7 +374,7 @@ enum Arte {
                 let a = NSAttributedString(string: t, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: tam, weight: peso), .foregroundColor: tinta])
                 a.draw(at: NSPoint(x: 540 - a.size().width / 2, y: y))
             }
-            texto("DockRacer", 44, 985, color(0xFFD43A), .heavy)
+            texto("DockDrifter", 44, 985, color(0xFFD43A), .heavy)
             NSGraphicsContext.saveGraphicsState()
             let k = min(960 / p.ancho, 560 / p.alto), t = NSAffineTransform()
             t.translateX(by: 540 - p.ancho * k / 2, yBy: 680 - p.alto * k / 2)

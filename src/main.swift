@@ -24,7 +24,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         recordarIcono()
         crearBarraDeMenus()
         menu = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        menu.title = "DockRacer"
+        menu.title = "DockDrifter"
         menu.isReleasedWhenClosed = false
         menu.delegate = self
         menu.contentViewController = NSHostingController(rootView: Menu(s: seleccion, pistaDe: { [unowned self] in self.pista($0) },
@@ -39,7 +39,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func crearBarraDeMenus() {
         let barra = NSMenu(), item = NSMenuItem(), m = NSMenu()
         m.addItem(withTitle: "Escoger carro y pista", action: #selector(mostrarMenu), keyEquivalent: "m")
-        m.addItem(withTitle: "Salir de DockRacer", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        m.addItem(withTitle: "Salir de DockDrifter", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.submenu = m
         barra.addItem(item)
         NSApp.mainMenu = barra
@@ -239,9 +239,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let objetos = Taller.objetos(t, 1, 1)
         let reto = Reto(centro: p.centro.map { Punto(x: $0.x / p.ancho, y: $0.y / p.alto) }, angosta: t == .montana || (t == .reto && Taller.reto?.angosta == true),
                         objetos: objetos, tiempo: r.tiempo, carro: c.id, nivel: nivel)
-        let f = FileManager.default.temporaryDirectory.appendingPathComponent("DockRacer-reto.png")
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("DockDrifter-reto.png")
         try? NSBitmapImageRep(cgImage: Arte.postal(p, c, r.tiempo, nivel)).representation(using: .png, properties: [:])?.write(to: f)
-        let texto = "Hice \(Cronometro.texto(r.tiempo)) s en DockRacer, nivel \(nivel.nombre). ¿Me ganas? Copia este mensaje y toca «Pegar reto»:\n\(reto.codigo)"
+        let texto = "Hice \(Cronometro.texto(r.tiempo)) s en DockDrifter, nivel \(nivel.nombre). ¿Me ganas? Copia este mensaje y toca «Pegar reto»:\n\(reto.codigo)"
         NSSharingServicePicker(items: [texto, f]).show(relativeTo: NSRect(x: 230, y: 60, width: 1, height: 1), of: vista, preferredEdge: .maxY)
     }
 

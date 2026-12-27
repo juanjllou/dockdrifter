@@ -1,5 +1,5 @@
 #!/bin/sh
-# Doble clic: prueba la lógica, arma DockRacer.app en ~/Applications y la abre. No usa sudo.
+# Doble clic: prueba la lógica, arma DockDrifter.app en ~/Applications y la abre. No usa sudo.
 set -e
 cd "$(dirname "$0")"
 
@@ -17,20 +17,20 @@ xcrun swiftc -O src/Juego.swift src/Tiempos.swift pruebas/main.swift -o "$tmp/pr
 
 echo "Compilando la app…"
 # Se arma y firma fuera de Documentos: ahí macOS agrega atributos (iCloud/Finder) que codesign rechaza.
-app="$tmp/DockRacer.app"
+app="$tmp/DockDrifter.app"
 mkdir -p "$app/Contents/MacOS"
-xcrun swiftc -O src/*.swift -o "$app/Contents/MacOS/DockRacer"
+xcrun swiftc -O src/*.swift -o "$app/Contents/MacOS/DockDrifter"
 cp Info.plist "$app/Contents/Info.plist"
 mkdir -p "$app/Contents/Resources" "$tmp/Garaje.iconset"
-"$app/Contents/MacOS/DockRacer" --icono "$tmp/Garaje.iconset"
+"$app/Contents/MacOS/DockDrifter" --icono "$tmp/Garaje.iconset"
 iconutil -c icns "$tmp/Garaje.iconset" -o "$app/Contents/Resources/Garaje.icns"
 xattr -cr "$app"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 
-destino="$HOME/Applications/DockRacer.app"
+destino="$HOME/Applications/DockDrifter.app"
 mkdir -p "$HOME/Applications"
-pkill -x DockRacer 2>/dev/null || true
+pkill -x DockDrifter 2>/dev/null || true
 rm -rf "$destino"
 ditto --noextattr "$app" "$destino"
 
