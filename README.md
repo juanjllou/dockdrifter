@@ -51,11 +51,11 @@ Prueba el juego, lo compila en tu Mac, lo deja en `~/Applications` y lo abre. Pa
 | Esc, clic en el garaje o, en el escritorio libre, parar en la P | guardar el carro y escoger otro, la pista o los jugadores |
 | ⌘Q | salir |
 
-Al abrir, el carro maneja solo hasta que tocas una tecla. En el escritorio libre no hay paredes: si sales por un lado de la pantalla, entras por el otro. Las pistas sí tienen muro: nadie se sale, y los carros son más pequeños para que quepan los cuatro. En Fácil, además, una ayuda suave te lleva por la curva.
+Al abrir, el carro maneja solo hasta que tocas una tecla. En el escritorio libre no hay paredes: si sales por un lado de la pantalla, entras por el otro. Las pistas sí tienen muro: nadie se sale, y los carros son más pequeños para que quepan los cuatro. En Fácil, además, el carro sigue la curva solo: tú escoges por qué lado de la calle va y cuándo derrapar con el freno de mano.
 
 **Tu garaje:** Esc › "Abrir el garaje". Toca un carro para manejarlo, ponle estrella a tus cinco favoritos para verlos en la pantalla principal y usa el lápiz para cambiarle el nombre en tu Mac.
 
-**Con el teléfono:** Esc › Manejar con › Teléfono. Escanea el código con la cámara y el teléfono se vuelve la cabina: gira el timón con el pulgar izquierdo y deja el derecho en el gas. Desliza ese pulgar hacia el lado para derrapar sin soltar el gas, o hacia abajo y al lado para frenar. No se instala nada. El teléfono y el Mac deben estar en el mismo Wi-Fi.
+**Con el teléfono:** Esc › Manejar con › Teléfono. Escanea el código con la cámara y el teléfono se vuelve la cabina: desliza el pulgar izquierdo a los lados para girar el timón y deja el derecho en el gas. Desliza ese pulgar hacia el lado para derrapar sin soltar el gas, o hacia abajo y al lado para frenar. No se instala nada. El teléfono y el Mac deben estar en el mismo Wi-Fi.
 
 Para no escanear otra vez, guarda la página: en iPhone, Compartir › Agregar a inicio; en Android, ⋮ › Agregar a la pantalla principal. El icono sirve cada vez que DockDrifter esté abierto en ese Mac. "Cambiar los códigos" anula todos los iconos y códigos anteriores.
 

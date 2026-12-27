@@ -404,4 +404,42 @@ comprobar(!corte.vencio(3, ahora: nil) && corte.cambio(ahora: nil, antes: "10.0.
 comprobar(corte.cambio(ahora: "10.0.0.2", antes: nil, abierto: false) == .abrir, "después de un corte largo se abre otra vez")
 comprobar(corte.cambio(ahora: "10.0.0.7", antes: "10.0.0.2", abierto: true) == .abrir, "con otra dirección se abre otra vez")
 
+// Un pulgar en el teléfono: ve tarde, corrige de más y no cae donde quiere. En Fácil no puede vivir contra el muro.
+func pulgar(_ t: Pista.Tipo, _ carro: Carro) -> (vueltas: Int, muro: Double) {
+    let p = nuevo(t).pista, c = p.centro
+    var j = Juego(carros: [carro], pista: p, salida: Punto(x: 735, y: 30)), visto: [(Punto, Double, Double)] = []
+    var k = -1, x = 0.0, meta = 0.0, vueltas = 0, antes: Double?, muro = 0, azar: UInt64 = 77
+    for q in 0..<2700 {
+        let a = j.autos[0]
+        visto.append((a.punto, a.velocidad > 50 ? atan2(a.vy, a.vx) : a.rumbo, a.velocidad))
+        if q % 6 == 0 && !a.saliendo {
+            let (d, va, v) = visto[max(0, visto.count - 17)]
+            k = k < 0 || c[k].distancia(d) > 300 ? p.cercano(d).indice : p.cercano(d, cerca: k).indice
+            let m = c[p.seguir(k, 100 + v * 0.22)], f = atan2(m.y - d.y, m.x - d.x) - va, e = atan2(sin(f), cos(f))
+            azar = azar &* 6364136223846793005 &+ 1442695040888963407
+            meta = min(max(e / 0.7 + (Double(azar >> 40) / Double(1 << 24) - 0.5) * 0.3, -1), 1)
+        }
+        x += min(max(meta - x, -0.13), 0.13)
+        j.autos[0].piloto = a.saliendo
+        j.autos[0].mando = Mando(giro: x, acelerar: true)
+        j.avanzar(1.0 / 60)
+        if let u = j.autos[0].crono.ultima, u != antes { antes = u; vueltas += 1 }
+        if p.cercano(j.autos[0].punto).distancia > p.medioAncho - 20 { muro += 1 }
+    }
+    return (vueltas, Double(muro) / 27)
+}
+for t in [Pista.Tipo.ovalo, .ocho, .montana, .mia] {
+    let r = Carro.todos.map { pulgar(t, $0) }
+    comprobar(r.allSatisfy { $0.vueltas >= 2 && $0.muro < 25 }, "con un pulgar torpe, en Fácil el carro va por la calle · \(t.nombre) (muro \(r.map { Int($0.muro) }) %)")
+}
+var conFreno = Juego(carros: [Carro.todos[0]], pista: nuevo(.ovalo).pista, salida: Punto(x: 735, y: 30)), deLado = [0, 0]
+for q in 0..<1200 {
+    let conMano = q >= 600 && q % 90 < 45
+    conFreno.autos[0].piloto = conFreno.autos[0].saliendo
+    conFreno.autos[0].mando = Mando(giro: conMano ? 0.6 : 0, acelerar: true, frenoDeMano: conMano)
+    conFreno.avanzar(1.0 / 60)
+    if conFreno.autos[0].derrapando { deLado[q / 600] += 1 }
+}
+comprobar(deLado[1] > 100 && deLado[1] > deLado[0], "en Fácil el freno de mano sigue soltando la cola \(deLado)")
+
 exit(fallas == 0 ? 0 : 1)

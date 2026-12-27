@@ -36,6 +36,7 @@ extension Telefono {
     #hoja{inset:0;background:#07080bf2;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:calc(3.4*var(--u));font-size:calc(5.4*var(--u));line-height:1.35;padding:calc(6*var(--u)) calc(14*var(--u));z-index:4;font-weight:600}
     #hoja img{width:calc(20*var(--u));border-radius:22%}#hoja b{color:#ffd43a}#hoja small{color:#aeb7c4;font-size:calc(4.2*var(--u))}
     #mar{padding:0 var(--ir) 0 var(--il);visibility:hidden}
+    #pul{left:calc(var(--il) + 3*var(--u));width:calc(92*var(--u));bottom:calc(var(--ib) + 24*var(--u));text-align:center;font-size:calc(4.8*var(--u));color:#ffd43a;text-shadow:0 1px 4px #000,0 0 10px #000;pointer-events:none}
     [hidden]{display:none!important}
     </style>
     <div id=s><div id=mar></div>
@@ -51,6 +52,7 @@ extension Telefono {
     <path d="M-10.5-98.4A99 99 0 0 1 10.5-98.4L8.1-75.6A76 76 0 0 0-8.1-75.6Z" fill=#ffd43a />
     <circle r=28 fill=#15171c stroke=url(#me) stroke-width=4 /><g fill=url(#me) stroke=#30343b stroke-width=.6><circle cx=23 r=2.6 /><circle cx=11.5 cy=19.9 r=2.6 /><circle cx=-11.5 cy=19.9 r=2.6 /><circle cx=-23 r=2.6 /><circle cx=-11.5 cy=-19.9 r=2.6 /><circle cx=11.5 cy=-19.9 r=2.6 /></g>
     <circle r=17 fill=var(--c) /><circle r=17 fill=none stroke=#0006 stroke-width=2 /><text y=5.6 text-anchor=middle font-size=16 font-weight=900 font-style=italic fill=#fff stroke=#0005 stroke-width=.6>DD</text></svg></div>
+    <div id=pul>‹ &nbsp;desliza el pulgar&nbsp; ›</div>
     <div id=mid><div id=tab><div id=luz><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div id=vel><span id=k>0</span><small>km/h</small></div><div id=t></div><div id=n></div><img id=car alt="" hidden></div></div>
     <div id=der><div id=d><svg viewBox="0 0 100 150" preserveAspectRatio="xMidYMax meet"><defs><linearGradient id=pa><stop stop-color=#6c737e /><stop offset=.35 stop-color=#f4f6f8 /><stop offset=1 stop-color=#5d646f /></linearGradient><linearGradient id=go><stop stop-color=#08090b /><stop offset=.4 stop-color=#454a55 /><stop offset=1 stop-color=#08090b /></linearGradient></defs>
     <rect id=aro x=16 y=112 width=68 height=34 rx=10 fill=#15171c stroke=#4a515d stroke-width=3 /><path d="M30 140L38 112H62L70 140Z" fill=#08090b /><g stroke=#2d3139 stroke-width=2.4><path d="M34 132H66M36 124H64M38 117H62"/></g>
@@ -60,8 +62,8 @@ extension Telefono {
     <div id=hoja><img src="/{{CLAVE}}/icono.png" alt=""><p id=pasos></p><small>La próxima vez: abre DockDrifter en el Mac y toca este icono. Toca para cerrar.</small></div>
     </div>
     <script>
-    const $=i=>document.getElementById(i),est=$('e'),S=$('s'),TOPE=78,clave='{{CLAVE}}',fijo='{{FIJO}}'
-    let ang=0,quien=null,modo=0,a0=0,x0=0,w,vivo=0,otro=0,vel=0,parado=false,W=0,H=0,u=1,visto=0
+    const $=i=>document.getElementById(i),est=$('e'),S=$('s'),TOPE=90,clave='{{CLAVE}}',fijo='{{FIJO}}'
+    let ang=0,quien=null,x0=0,w,vivo=0,otro=0,vel=0,parado=false,W=0,H=0,u=1,visto=0
     const dedos=new Map()
     function medir(){const a=innerWidth,b=innerHeight;parado=b>a;W=Math.max(a,b);H=Math.min(a,b);S.style.width=W+'px';S.style.height=H+'px';S.style.transform=parado?`translateX(${a}px) rotate(90deg)`:'none'
      const m=getComputedStyle($('mar'));u=Math.min(H/100,(W-parseFloat(m.paddingLeft)-parseFloat(m.paddingRight))/209);S.style.setProperty('--u',u+'px');const r=caja($('rue')),d=caja($('der'));$('mid').style.left=(r.x+r.w+d.x)/2-20*u+'px'}
@@ -70,20 +72,23 @@ extension Telefono {
     function caja(n){let x=0,y=0,m=n;while(m&&m!==S){x+=m.offsetLeft;y+=m.offsetTop;m=m.offsetParent}return{x,y,w:n.offsetWidth,h:n.offsetHeight}}
     function girar(v){ang=Math.max(-TOPE,Math.min(TOPE,v));$('v').style.transform=`rotate(${ang}deg)`}
     function volver(){if(quien!==null)return;girar(ang*.72);if(Math.abs(ang)>.6)requestAnimationFrame(volver);else girar(0);manda()}
-    const angulo=p=>{const c=caja($('rue'));return Math.atan2(p.y-c.y-c.h/2,p.x-c.x-c.w/2)*180/Math.PI}
+    // El timón se maneja deslizando el pulgar a los lados: donde se apoya es el centro, y pasarse del tope no aleja la vuelta.
+    function desliza(p){const r=20*u;if(p.x-x0>r)x0=p.x-r;if(p.x-x0<-r)x0=p.x+r;girar((p.x-x0)/r*TOPE);if(Math.abs(ang)>TOPE*.6)$('pul').hidden=true}
+    // Cerca del centro responde suave, para corregir poquito.
+    const giro=()=>{const a=Math.max(0,Math.abs(ang)/TOPE-.04)/.96;return(ang<0?1:-1)*Math.pow(a,1.4)}
     // Un solo pulgar hace todo: el gas a la derecha y, pegados a él, la palanca arriba y el freno abajo. Se pasa de uno a otro sin soltar la pantalla.
     // Cada uno llega hasta el siguiente, y para cambiar hay que pasarse un poco: así un dedo en el borde no titila.
     function zona(d,p){const g=caja($('g')),k=caja($('d')),f=caja($('f')),m=1.5*u;if(!d.z&&p.x<k.x-8*u)return
      const x=g.x-u+(d.z==='g'?-m:d.z?m:0),y=(k.y+k.h+f.y)/2+(d.z==='d'?m:d.z==='f'?-m:0);d.z=p.x>x?'g':p.y<y?'d':'f';if(d.z==='g')d.gas=1;if(d.z==='f')d.gas=0}
     S.addEventListener('pointerdown',e=>{if(e.target.closest('#gua,#hoja,#av'))return;e.preventDefault();const p=P(e),r=caja($('rue'));$('gua').hidden=true
-     if(p.x<r.x+r.w+2*u&&quien===null){quien=e.pointerId;const dx=p.x-r.x-r.w/2,dy=p.y-r.y-r.h/2;modo=Math.hypot(dx,dy)>r.w*.2;a0=angulo(p);x0=p.x-ang*r.w/200;return}
-     if(p.x>=r.x+r.w+2*u){const d={};zona(d,p);dedos.set(e.pointerId,d);if(d.z==='d'&&navigator.vibrate)navigator.vibrate(18);pisar()}})
-    addEventListener('pointermove',e=>{const p=P(e);if(e.pointerId===quien){if(modo){const a=angulo(p);girar(ang+((a-a0+540)%360-180));a0=a}else girar((p.x-x0)*200/caja($('rue')).w);manda()}
+     const izq=p.x<r.x+r.w+14*u;if(izq&&quien===null){quien=e.pointerId;x0=p.x-ang/TOPE*20*u;return}
+     if(!izq){const d={};zona(d,p);dedos.set(e.pointerId,d);if(d.z==='d'&&navigator.vibrate)navigator.vibrate(18);pisar()}})
+    addEventListener('pointermove',e=>{const p=P(e);if(e.pointerId===quien){desliza(p);manda()}
      else if(dedos.has(e.pointerId)){zona(dedos.get(e.pointerId),p);pisar()}})
     const suelta=e=>{if(e.pointerId===quien){quien=null;volver()}if(dedos.delete(e.pointerId))pisar()};addEventListener('pointerup',suelta);addEventListener('pointercancel',suelta)
     let bot=0
     function pisar(){const D=[...dedos.values()],f=D.some(d=>d.z==='f'),h=D.some(d=>d.z==='d'),g=!f&&D.some(d=>d.z==='g'||(d.z==='d'&&(d.gas||vel>60)));bot=(g?1:0)|(f?2:0)|(h?4:0);$('g').classList.toggle('on',g);$('f').classList.toggle('on',f);$('d').classList.toggle('on',h);manda()}
-    function manda(){if(vivo)w.send((-ang/TOPE).toFixed(2)+','+bot)}
+    function manda(){if(vivo)w.send(giro().toFixed(2)+','+bot)}
     setInterval(manda,60)
     const luces=[...document.querySelectorAll('#luz i')]
     function tablero(m){vel=m.v;$('k').textContent=Math.round(m.v*.4);$('t').textContent=m.t;$('tab').classList.toggle('d',!!m.d);const n=Math.round(m.v/620*luces.length);luces.forEach((l,i)=>l.style.background=i<n?(i<4?'#39e07f':i<7?'#ffd43a':'#ff3b30'):'#242a33');if(dedos.size)pisar()}

@@ -248,6 +248,7 @@ struct Auto {
     private(set) var tiempo = 0.0
     private(set) var ruedas: (Punto, Punto)?    // llantas traseras, solo si derrapa
     private(set) var humo: [Humo] = []
+    private var apoyo = 1.0             // cuánto más agarra el piso
     private var lugar: Int?             // tramo de la pista por donde va
     private(set) var crono = Cronometro()
     private(set) var cola = false       // Medio y Pro: la cola va suelta
@@ -295,7 +296,9 @@ struct Auto {
         mandoActual = saliendo ? Mando(acelerar: true) : piloto ? pilotear(dt, pista) : mando
         let m = mandoActual
         var giro = min(max(m.giro, -1), 1)
-        if nivel == .facil && !piloto && !saliendo { giro = guiar(giro, pista) }
+        giro = guiar(giro, pista)
+        // En Fácil la pista agarra más; la cola se suelta con el freno de mano.
+        apoyo = conRiel(pista) && !m.frenoDeMano ? 2.2 : 1
 
         // El piloto automático y la salida del Dock siempre van con la física fácil.
         let conAyuda = nivel == .facil || piloto || saliendo
@@ -331,7 +334,7 @@ struct Auto {
         // Basta girar con algo de velocidad para que la cola se vaya; el freno de mano solo lo exagera.
         let forzando = m.frenoDeMano || (abs(giro) > 0.5 && adelante > carro.maxima * 0.38)
         let ladoAntes = lado
-        lado *= exp(-(forzando ? carro.agarreDerrape : carro.agarre) * dt)
+        lado *= exp(-(forzando ? carro.agarreDerrape : carro.agarre) * apoyo * dt)
         // Lo que se pierde de lado empuja hacia adelante: derrapar no frena.
         if adelante > 0 { adelante = (adelante * adelante + 0.8 * (ladoAntes * ladoAntes - lado * lado)).squareRoot() }
         let tope = carro.maxima * (tiempo < turboHasta ? 1.6 : 1)
@@ -423,16 +426,17 @@ struct Auto {
         return k
     }
 
-    /// Fácil: una mano suave que lleva el carro por la pista. Manda quien maneja; si va en contravía, no se mete.
+    /// Fácil: el carro sigue la pista solo y quien maneja lo lleva hacia un lado o el otro de la calle, sin tener que atinarle a la curva.
+    /// En contravía no se mete.
     private mutating func guiar(_ giro: Double, _ pista: Pista) -> Double {
-        guard !pista.centro.isEmpty, velocidad > 40 else { return giro }
+        guard conRiel(pista), velocidad > 40 else { return giro }
         let i = ubicar(pista), v = atan2(vy, vx)
         guard cos(v - pista.sentido(i)) > 0 else { return giro }
-        let m = pista.centro[pista.seguir(i, 45 + velocidad * 0.2)]
-        let falta = atan2(m.y - y, m.x - x) - v
-        let ayuda = min(max(atan2(sin(falta), cos(falta)) * 1.6, -0.6), 0.6)
-        return min(max(giro + ayuda, -1), 1)
+        let k = pista.seguir(i, 45 + velocidad * 0.2), s = pista.sentido(k), lado = giro * 0.45 * pista.medioAncho
+        let falta = atan2(pista.centro[k].y + cos(s) * lado - y, pista.centro[k].x - sin(s) * lado - x) - v
+        return min(max(giro * 0.2 + min(max(atan2(sin(falta), cos(falta)) * 1.8, -1), 1), -1), 1)
     }
+    private func conRiel(_ pista: Pista) -> Bool { nivel == .facil && !piloto && !saliendo && !pista.centro.isEmpty }
 
     /// El muro de la orilla: nadie se sale de la pista. En Fácil además endereza el carro, para seguir sin echar reversa.
     fileprivate mutating func contener(_ pista: Pista) {
