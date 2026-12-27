@@ -393,10 +393,14 @@ comprobar(Reto.esViejo("x DR1.abc") && !Reto.esViejo(reto.codigo) && Reto(mensaj
 // La red del teléfono: un corte corto no molesta a nadie, uno largo sí se avisa.
 var corte = Corte()
 comprobar(corte.cambio(ahora: "10.0.0.2", antes: "10.0.0.2", abierto: true) == .nada, "la misma red no reinicia el control")
-comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(1) && corte.sigue(1), "sin red se espera antes de quitar los códigos")
-comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .nada && corte.sigue(1), "otro aviso del mismo corte no vuelve a empezar la cuenta")
-comprobar(corte.cambio(ahora: "10.0.0.2", antes: "10.0.0.2", abierto: true) == .nada && !corte.sigue(1), "si la red vuelve a tiempo, todo sigue igual")
-comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(2) && !corte.sigue(1) && corte.sigue(2), "un segundo corte cuenta desde cero")
+comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(1) && corte.vencio(1, ahora: nil), "sin red se espera antes de quitar los códigos")
+comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .nada && corte.vencio(1, ahora: nil), "otro aviso del mismo corte no vuelve a empezar la cuenta")
+comprobar(corte.cambio(ahora: "10.0.0.2", antes: "10.0.0.2", abierto: true) == .nada && !corte.vencio(1, ahora: nil), "si la red vuelve a tiempo, todo sigue igual")
+comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(2) && !corte.vencio(1, ahora: nil) && corte.vencio(2, ahora: nil), "un segundo corte cuenta desde cero")
+comprobar(!corte.vencio(2, ahora: "10.0.0.2") && !corte.vencio(2, ahora: nil), "si la red volvió sin avisar, nadie se desconecta")
+comprobar(corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(3), "y el corte siguiente se vuelve a contar")
+corte.olvidar()
+comprobar(!corte.vencio(3, ahora: nil) && corte.cambio(ahora: nil, antes: "10.0.0.2", abierto: true) == .esperar(4), "apagar el control borra la cuenta que venía")
 comprobar(corte.cambio(ahora: "10.0.0.2", antes: nil, abierto: false) == .abrir, "después de un corte largo se abre otra vez")
 comprobar(corte.cambio(ahora: "10.0.0.7", antes: "10.0.0.2", abierto: true) == .abrir, "con otra dirección se abre otra vez")
 

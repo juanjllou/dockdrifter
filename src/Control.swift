@@ -119,6 +119,12 @@ struct Corte {
         sinRed = false
         return ahora != antes || !abierto ? .abrir : .nada
     }
-    /// true si ese mismo corte no ha terminado. Uno nuevo empieza a contar desde cero.
-    func sigue(_ n: Int) -> Bool { sinRed && n == numero }
+    /// Se cumplió la espera: true si ese mismo corte no ha terminado. Se mira la dirección otra vez, porque la red pudo volver sin avisar.
+    mutating func vencio(_ n: Int, ahora: String?) -> Bool {
+        guard sinRed, n == numero else { return false }
+        if ahora != nil { sinRed = false }
+        return sinRed
+    }
+    /// El control se apagó: la cuenta que venía corriendo ya no vale.
+    mutating func olvidar() { sinRed = false }
 }
