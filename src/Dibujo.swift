@@ -474,6 +474,15 @@ enum Arte {
         return NSImage(cgImage: g, size: NSSize(width: 128, height: 128))
     }
 
+    static func escribirRetratos(en carpeta: String) {
+        try? FileManager.default.createDirectory(atPath: carpeta, withIntermediateDirectories: true)
+        for c in Carro.todos {
+            let r = retrato(c), g = imagen(r.size.width, r.size.height, escala: 4) { r.draw(in: NSRect(origin: .zero, size: r.size)) }
+            try? NSBitmapImageRep(cgImage: g).representation(using: .png, properties: [:])?
+                .write(to: URL(fileURLWithPath: carpeta + "/\(c.id).png"))
+        }
+    }
+
     /// Las imágenes que `iconutil` convierte en el icono fijo de la app (garaje cerrado).
     static func escribirIcono(en carpeta: String) {
         let base = garaje(nil, puerta: 0)

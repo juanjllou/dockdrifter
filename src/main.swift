@@ -330,6 +330,12 @@ if let i = CommandLine.arguments.firstIndex(of: "--icono"), CommandLine.argument
     exit(0)
 }
 
+// Una foto de cada carro, para ver cómo quedó uno nuevo sin abrir el juego.
+if let i = CommandLine.arguments.firstIndex(of: "--retratos"), CommandLine.arguments.count > i + 1 {
+    Arte.escribirRetratos(en: CommandLine.arguments[i + 1])
+    exit(0)
+}
+
 let app = NSApplication.shared
 let delegado = App()
 app.delegate = delegado

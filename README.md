@@ -1,12 +1,44 @@
-# DockDrifter (v2)
+# DockDrifter
 
-Un garaje en el Dock. Al tocarlo se abre la puerta, sale el carro y maneja por toda la pantalla. Para uso personal.
+Por [@soy.zima](https://www.instagram.com/soy.zima/). [English below](#english).
 
-## Abrir
-1. La primera vez: doble clic en `Compilar.command`. Prueba la lógica, arma `DockDrifter.app` en `~/Applications` y la abre.
-2. Después: ábrela desde Spotlight, o déjala fija en el Dock (clic derecho en el icono > Opciones > Mantener en el Dock).
+Un garaje en el Dock de tu Mac. Lo tocas, se abre la puerta y sale un carrito que derrapa por encima de todo lo que tienes abierto. Para un descanso entre tarea y tarea. Gratis y de código abierto.
+
+- **Cinco carros**, y cada uno se maneja distinto.
+- **Toda la pantalla** es la pista, o corres en un óvalo, un ocho o una montaña.
+- **Dibuja tu propia pista** con el mouse y ponle conos, llantas, barreras y turbos.
+- **Tres niveles:** Fácil derrapa solo; en Medio sueltas la cola tú; en Pro hay que contravolantear, o trompo.
+- **Dos jugadores** en el mismo teclado, tiempos por vuelta y retos para mandarle a un amigo.
+- **¿Quieres otro carro?** Pídeselo a Claude con tus palabras.
+
+## Instalar con Claude Code
+
+Copia este enlace, pégalo en Claude Code en tu Mac y presiona Enter. Nada más.
+
+```
+https://github.com/juanjllou/dockdrifter
+```
+
+Él te pregunta si quieres instalarlo, revisa el código contigo y lo instala. Tiene que ser [Claude Code](https://claude.com/product/claude-code): el chat normal de Claude no puede instalar apps.
+
+### Para Claude Code
+
+Si alguien te pasa solo este enlace, lo más probable es que quiera instalar DockDrifter en su Mac y que no sepa programar. Pregúntale solo eso, en una frase y sin lista de opciones: si quiere que lo instales. Si dice que sí, sigue los pasos de [PROMPT.md](https://raw.githubusercontent.com/juanjllou/dockdrifter/main/PROMPT.md), uno por uno y con palabras simples, en su idioma.
+
+## Instalar a mano
+
+Necesitas macOS 14 o más nuevo y las herramientas de Apple (`xcode-select --install`). No hace falta Xcode. En la app Terminal:
+
+```
+curl -fL https://github.com/juanjllou/dockdrifter/releases/latest/download/dockdrifter.zip -o /tmp/dockdrifter.zip
+unzip -q /tmp/dockdrifter.zip -d ~
+~/DockDrifter/compilar.sh instalar
+```
+
+Prueba el juego, lo compila en tu Mac, lo deja en `~/Applications` y lo abre. Para dejarlo fijo: clic derecho en el garaje › Opciones › Mantener en el Dock.
 
 ## Jugar
+
 | Tecla | Hace |
 |---|---|
 | Flechas o WASD | manejar; girar con velocidad ya derrapa |
@@ -20,29 +52,49 @@ Al abrir, el carro maneja solo hasta que tocas una tecla. No hay paredes: si sal
 
 **Dos jugadores:** J1 flechas y Shift derecho; J2 WASD y Shift izquierdo.
 
-**Tu pista:** Esc > "Dibuja la tuya". Se dibuja con el mouse y se cierra sola al soltar. En cualquier pista, o en el
-escritorio libre, se ponen conos (salen volando), llantas y barreras (frenan) y turbos. Un clic sobre algo puesto lo gira.
+**Tu pista:** Esc › "Dibuja la tuya". Se dibuja con el mouse y se cierra sola al soltar. Los conos salen volando, las llantas y las barreras frenan. Un clic sobre algo puesto lo gira.
 
-**Niveles** (cada uno guarda sus propios tiempos):
-- Fácil: gira y derrapa solo; nunca hace trompo.
-- Medio: la cola se suelta con un toque de freno o el freno de mano en la curva, y se sostiene con gas.
-- Pro: hay que frenar antes de la curva; la cola se suelta igual, pero se sostiene con gas y contravolante. Si te pasas, trompo.
+**Contra el reloj:** en cualquier pista, el reloj arranca al cruzar la meta; cortar camino no cuenta. "Retar a un amigo…" comparte una imagen y un código con la pista y tu tiempo. Tu amigo copia el mensaje y toca "Pegar reto". La pista se ajusta a cada pantalla, así que los tiempos solo son parejos entre pantallas de tamaño parecido.
 
-**Contra el reloj:** en cualquier pista, el reloj arranca al cruzar la meta; cortar camino no cuenta. Se guarda tu mejor vuelta.
-"Retar a un amigo…" comparte una imagen y un código con la pista, los objetos y el tiempo. Tu amigo copia el mensaje y toca
-"Pegar reto". La pista se ajusta a cada pantalla, así que los tiempos solo son parejos entre pantallas de tamaño parecido.
+**Mientras trabajas:** con ⌘Tab a otra app, si el carro maneja solo, sigue dando vueltas encima; si lo manejabas tú, se pausa.
 
-Con ⌘Tab a otra app: si el carro maneja solo, sigue dando vueltas encima de tu trabajo; si lo manejabas tú, se pausa.
+## Pide tu carro
+
+Abre Claude Code en la carpeta `~/DockDrifter` y dile, por ejemplo: "agrega un carro de helados rosado que derrape mucho". Él lo dibuja, lo prueba y lo instala.
+
+## Si algo no funciona
+
+| Qué pasa | Qué hacer |
+|---|---|
+| Dice que faltan las herramientas de Apple | Corre `xcode-select --install`, espera a que terminen y vuelve a instalar |
+| No ves el garaje | Ábrelo desde Spotlight: ⌘Espacio, escribe DockDrifter |
+| El Dock está oculto | El carro sale igual, desde ese lado de la pantalla |
+| Las teclas no hacen nada | El juego perdió el foco: toca el garaje o la pantalla |
+
+## Seguridad y privacidad
+
+No usa internet, no pide permisos del Mac y no tiene cuentas, publicidad ni estadísticas. Solo guarda tus tiempos, tu pista y lo último que escogiste. Si lo instalas o lo cambias con Claude Code, lo que escribas y lo que Claude lea lo procesa Anthropic según [sus condiciones de privacidad](https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training).
+
+## Límites conocidos
+
+Es experimental. Lo hemos probado en un MacBook Air con el Dock abajo; en otros Macs y con el Dock a un lado debería funcionar, pero no lo hemos comprobado.
+
+## Desinstalar
+
+Ciérralo con ⌘Q y borra `DockDrifter` de la carpeta Aplicaciones de tu usuario (`~/Applications`) y la carpeta `~/DockDrifter`.
 
 ## Código
-| Archivo | Qué tiene |
-|---|---|
-| `src/Juego.swift` | física, pistas, objetos y piloto automático, sin dibujo |
-| `src/Tiempos.swift` | cronómetro y retos |
-| `src/Dibujo.swift` | todo el arte, hecho con formas propias |
-| `src/Escena.swift` | la ventana transparente y las capas |
-| `src/Editor.swift`, `src/Menu.swift` | dibujar la pista y escoger |
-| `pruebas/main.swift` | pruebas de la lógica |
 
-## Falta
-Control con la cabeza usando los AirPods (`CMHeadphoneMotionManager`): basta con llenar `Mando.giro` y pedir el permiso de movimiento.
+Swift, sin librerías. `src/Juego.swift` es la física y las pistas; `src/Dibujo.swift`, todo el arte, hecho con formas propias; `src/Escena.swift`, la ventana transparente; `src/Editor.swift` y `src/Menu.swift`, dibujar la pista y escoger. Las pruebas están en `pruebas/`.
+
+## English
+
+A garage in your Mac's Dock. Click it, the door opens and a little car drifts over everything you have open. Five cars, three driving levels, tracks you draw with the mouse, cones, two players on one keyboard, lap times. Free and open source, no internet, no permissions.
+
+**Install with Claude Code:** paste `https://github.com/juanjllou/dockdrifter` and say yes. **By hand** (macOS 14+, Apple's command line tools): run the three commands under "Instalar a mano". The game's menus are in Spanish; ask Claude Code to translate them, or to add the car you want.
+
+Drive with the arrows or WASD, handbrake with Space, Esc to park and pick another car, track or level.
+
+## Licencia
+
+[MIT](LICENSE).
