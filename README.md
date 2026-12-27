@@ -48,10 +48,10 @@ Prueba el juego, lo compila en tu Mac, lo deja en `~/Applications` y lo abre. Pa
 | Espacio (o Shift) | freno de mano: en Fácil derrapa más; en Medio y Pro suelta la cola |
 | P | que maneje solo |
 | R | reiniciar: carros al Dock y conos a su puesto |
-| Parar en la P, Esc o clic en el garaje | guardar el carro y escoger otro, la pista o los jugadores |
+| Esc, clic en el garaje o, en el escritorio libre, parar en la P | guardar el carro y escoger otro, la pista o los jugadores |
 | ⌘Q | salir |
 
-Al abrir, el carro maneja solo hasta que tocas una tecla. No hay paredes: si sales por un lado de la pantalla, entras por el otro.
+Al abrir, el carro maneja solo hasta que tocas una tecla. En el escritorio libre no hay paredes: si sales por un lado de la pantalla, entras por el otro. Las pistas sí tienen muro: nadie se sale, y los carros son más pequeños para que quepan los cuatro. En Fácil, además, una ayuda suave te lleva por la curva.
 
 **Tu garaje:** Esc › "Abrir el garaje". Toca un carro para manejarlo, ponle estrella a tus cinco favoritos para verlos en la pantalla principal y usa el lápiz para cambiarle el nombre en tu Mac.
 
@@ -65,7 +65,7 @@ Para no escanear otra vez, guarda la página: en iPhone, Compartir › Agregar a
 
 **Tu pista:** Esc › "Dibuja la tuya". Se dibuja con el mouse y se cierra sola al soltar. Los conos salen volando, las llantas y las barreras frenan. Un clic sobre algo puesto lo gira.
 
-**Contra el reloj:** en cualquier pista, el reloj arranca al cruzar la meta; cortar camino no cuenta. "Retar a un amigo…" comparte una imagen y un código con la pista y tu tiempo. Tu amigo copia el mensaje y toca "Pegar reto". La pista se ajusta a cada pantalla, así que los tiempos solo son parejos entre pantallas de tamaño parecido.
+**Contra el reloj:** en cualquier pista, el reloj arranca al cruzar la meta; cortar camino no cuenta. "Retar a un amigo…" comparte una imagen y un código con la pista y tu tiempo. Tu amigo copia el mensaje y toca "Pegar reto". Los dos necesitan la misma versión: los retos y tiempos de antes de los muros ya no cuentan. La pista se ajusta a cada pantalla, así que los tiempos solo son parejos entre pantallas de tamaño parecido.
 
 **Mientras trabajas:** con ⌘Tab a otra app, si el carro maneja solo, sigue dando vueltas encima; si lo manejabas tú, se pausa.
 

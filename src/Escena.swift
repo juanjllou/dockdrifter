@@ -45,7 +45,7 @@ private final class CapasDeCarro {
         let giro = CATransform3DScale(CATransform3DMakeRotation(a.rumbo, 0, 0, 1), a.escala, a.escala, 1)
         todo.position = CGPoint(x: a.x, y: a.y)
         todo.transform = giro
-        sombra.position = CGPoint(x: a.x + 6, y: a.y - 8)
+        sombra.position = CGPoint(x: a.x + 6 * a.talla, y: a.y - 8 * a.talla)
         sombra.transform = giro
         for l in delanteras { l.transform = CATransform3DMakeRotation(a.mandoActual.giro * 0.45, 0, 0, 1) }
         freno.opacity = a.mandoActual.frenar || a.mandoActual.frenoDeMano ? 0.9 : 0
@@ -70,10 +70,10 @@ final class Escena: NSView {
     private final class Trazo {
         let capa = CAShapeLayer()
         var izquierda: [CGPoint] = [], derecha: [CGPoint] = []
-        init() {
+        init(_ ancho: Double) {
             capa.fillColor = nil
             capa.strokeColor = color(0x08080A, 0.5).cgColor
-            capa.lineWidth = 7
+            capa.lineWidth = ancho
             capa.lineCap = .round
             capa.lineJoin = .round
         }
@@ -114,7 +114,8 @@ final class Escena: NSView {
             l.opacity = 0.9
             raiz.addSublayer(l)
         }
-        if let puesto {
+        // En las pistas no hay puesto: quedaría encima de la calle.
+        if let puesto, juego.pista.centro.isEmpty {
             let l = CALayer()
             l.contents = Arte.puesto()
             l.bounds = CGRect(x: 0, y: 0, width: 76, height: 112)
@@ -126,7 +127,7 @@ final class Escena: NSView {
         for o in juego.objetos {
             let l = CALayer()
             l.contents = Arte.objeto(o.tipo)
-            l.bounds = CGRect(x: 0, y: 0, width: o.tipo == .barrera ? 110 : 80, height: 80)
+            l.bounds = CGRect(x: 0, y: 0, width: (o.tipo == .barrera ? 110 : 80) * juego.pista.talla, height: 80 * juego.pista.talla)
             capaObjetos.addSublayer(l)
             objetos.append(l)
         }
@@ -158,7 +159,9 @@ final class Escena: NSView {
         trazos = juego.autos.map { _ in nil }
         anotadas = trazos.map { _ in nil }
         if !juego.pista.centro.isEmpty {
-            tablero.frame = CGRect(x: bounds.midX - 260, y: bounds.maxY - 34 - 30 * Double(juego.autos.count) - 80, width: 520, height: 30 * Double(juego.autos.count) + 8)
+            let ancho = juego.autos.count > 1 ? 350.0 : 460.0, alto = 25 * Double(juego.autos.count) + 8
+            let c = juego.pista.claro(ancho, alto)
+            tablero.frame = CGRect(x: c.x - ancho / 2, y: c.y - alto / 2, width: ancho, height: alto)
             tablero.backgroundColor = color(0x05070C, 0.7).cgColor
             tablero.cornerRadius = 12
             tablero.font = NSFont.monospacedDigitSystemFont(ofSize: 20, weight: .semibold)
@@ -204,7 +207,7 @@ final class Escena: NSView {
         CATransaction.setCompletionBlock(fin)
         for g in globos { g.opacity = 0 }
         for (c, a) in zip(carros, juego.autos) {
-            let t = CATransform3DScale(CATransform3DMakeRotation(a.rumbo, 0, 0, 1), 0.25, 0.25, 1)
+            let t = CATransform3DScale(CATransform3DMakeRotation(a.rumbo, 0, 0, 1), 0.25 * a.talla, 0.25 * a.talla, 1)
             for l in [c.todo, c.sombra] { l.position = CGPoint(x: p.x, y: p.y); l.transform = t }
         }
         fondo.opacity = 0
@@ -260,7 +263,7 @@ final class Escena: NSView {
         CATransaction.setDisableActions(true)
         for (i, a) in juego.autos.enumerated() {
             carros[i].mover(a)
-            if i < globos.count { globos[i].position = CGPoint(x: a.x, y: a.y + 52); globos[i].isHidden = adentro }
+            if i < globos.count { globos[i].position = CGPoint(x: a.x, y: a.y + 8 + 44 * a.talla); globos[i].isHidden = adentro }
             marcar(i, a.ruedas)
         }
         for (l, o) in zip(objetos, juego.objetos) {
@@ -277,7 +280,7 @@ final class Escena: NSView {
         }
         for (i, l) in humo.enumerated() {
             guard i < nubes.count else { l.isHidden = true; continue }
-            let t = nubes[i].edad / Auto.vidaDelHumo, tam = 0.35 + 1.25 * t
+            let t = nubes[i].edad / Auto.vidaDelHumo, tam = (0.35 + 1.25 * t) * juego.pista.talla
             l.isHidden = false
             l.position = CGPoint(x: nubes[i].x, y: nubes[i].y)
             l.transform = CATransform3DMakeScale(tam, tam, 1)
@@ -296,7 +299,7 @@ final class Escena: NSView {
         }
         guard let r = ruedas else { return }
         if trazos[i] == nil {
-            let t = Trazo()
+            let t = Trazo(7 * juego.pista.talla)
             capaMarcas.addSublayer(t.capa)
             trazos[i] = t
         }

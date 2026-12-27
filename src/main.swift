@@ -224,7 +224,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .telefono: manejo = seleccion.varios ? "Cada uno con su teléfono   ·   J1: flechas   ·   J2: WASD" : "Maneja con tu teléfono"
         case .manos: manejo = seleccion.varios ? "J1: teclado   ·   J2: volante de aire" : "Gira las manos para doblar   ·   A fondo: derrapa   ·   Suelta: frena"
         }
-        let v = NSHostingView(rootView: Text(manejo + "   ·   P: que maneje solo   ·   R: reiniciar   ·   Parquea en la P (o Esc): cambiar de carro")
+        let v = NSHostingView(rootView: Text(manejo + "   ·   P: que maneje solo   ·   R: reiniciar   ·   " + (seleccion.pista == .libre ? "Parquea en la P (o Esc)" : "Esc") + ": cambiar de carro")
             .font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
             .padding(.horizontal, 18).padding(.vertical, 10).background(.black.opacity(0.65), in: Capsule()).fixedSize())
         v.setFrameSize(v.fittingSize)
@@ -305,7 +305,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func pegarReto() {
         guard let r = NSPasteboard.general.string(forType: .string).flatMap({ Reto(mensaje: $0) }) else {
-            seleccion.aviso = "No hay un reto copiado. Copia el mensaje completo de tu amigo."
+            seleccion.aviso = Reto.esViejo(NSPasteboard.general.string(forType: .string) ?? "") ? "Ese reto es de una versión anterior. Pídele a tu amigo que actualice DockDrifter y lo mande otra vez."
+                : "No hay un reto copiado. Copia el mensaje completo de tu amigo."
             return
         }
         Taller.reto = r

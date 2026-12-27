@@ -19,20 +19,20 @@ struct Taller {
         caja.set(try? JSONEncoder().encode(g), forKey: "objetos-" + t.rawValue)
     }
 
-    // Mejor vuelta de cada pista. Si la pista cambia, el tiempo ya no vale.
+    // Mejor vuelta de cada pista. Si la pista cambia, el tiempo ya no vale; por eso los de antes de los muros ("tiempo-") no cuentan.
     private static func clave(_ t: Pista.Tipo, _ n: Nivel) -> String { t.rawValue + (n == .facil ? "" : "-\(n.rawValue)") }
     static func record(_ t: Pista.Tipo, _ n: Nivel) -> (tiempo: Double, carro: String)? {
-        let v = caja.double(forKey: "tiempo-" + clave(t, n))
-        return v > 0 ? (v, caja.string(forKey: "tiempo-carro-" + clave(t, n)) ?? "rayo") : nil
+        let v = caja.double(forKey: "vuelta-" + clave(t, n))
+        return v > 0 ? (v, caja.string(forKey: "vuelta-carro-" + clave(t, n)) ?? "rayo") : nil
     }
     /// true si es la mejor hasta ahora en ese nivel.
     @discardableResult static func anotar(_ v: Double, _ c: Carro, _ t: Pista.Tipo, _ n: Nivel) -> Bool {
         if let r = record(t, n), r.tiempo <= v { return false }
-        caja.set(v, forKey: "tiempo-" + clave(t, n))
-        caja.set(c.id, forKey: "tiempo-carro-" + clave(t, n))
+        caja.set(v, forKey: "vuelta-" + clave(t, n))
+        caja.set(c.id, forKey: "vuelta-carro-" + clave(t, n))
         return true
     }
-    static func olvidarRecord(_ t: Pista.Tipo) { for n in Nivel.allCases { caja.removeObject(forKey: "tiempo-" + clave(t, n)) } }
+    static func olvidarRecord(_ t: Pista.Tipo) { for n in Nivel.allCases { caja.removeObject(forKey: "vuelta-" + clave(t, n)) } }
 
     static var reto: Reto? {
         get { caja.string(forKey: "reto").flatMap { Reto(mensaje: $0) } }
@@ -98,14 +98,14 @@ final class Editor: NSView {
             t.translateX(by: o.x, yBy: o.y)
             t.rotate(byRadians: o.rumbo)
             t.concat()
-            let ancho = o.tipo == .barrera ? 110.0 : 80.0
-            NSImage(cgImage: Arte.objeto(o.tipo), size: NSSize(width: ancho, height: 80)).draw(in: NSRect(x: -ancho / 2, y: -40, width: ancho, height: 80))
+            let ancho = (o.tipo == .barrera ? 110.0 : 80.0) * pista.talla, alto = 80 * pista.talla
+            NSImage(cgImage: Arte.objeto(o.tipo), size: NSSize(width: ancho, height: alto)).draw(in: NSRect(x: -ancho / 2, y: -alto / 2, width: ancho, height: alto))
             NSGraphicsContext.restoreGraphicsState()
         }
     }
 
     private func punto(_ e: NSEvent) -> Punto { let p = convert(e.locationInWindow, from: nil); return Punto(x: p.x, y: p.y) }
-    private func tocado(_ p: Punto) -> Int? { objetos.lastIndex { $0.cercano(p).distancia(p) < max($0.radio, 16) } }
+    private func tocado(_ p: Punto) -> Int? { objetos.lastIndex { $0.cercano(p, talla: pista.talla).distancia(p) < max($0.radio * pista.talla, 16) } }
 
     override func mouseDown(with e: NSEvent) {
         let p = punto(e)

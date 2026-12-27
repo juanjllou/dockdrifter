@@ -75,6 +75,10 @@ struct Pista {
     let ancho, alto: Double
     let centro: [Punto]
     let medioAncho: Double
+    /// Franja roja y blanca de la orilla; detrás va el muro.
+    var borde: Double { max(2, medioAncho * 0.18) }
+    /// En las pistas todo es más pequeño que en el escritorio: caben más carros y sobra calle para derrapar.
+    var talla: Double { centro.isEmpty ? 1 : 0.6 }
 
     /// `piso` y `techo`: franjas del Dock y de la barra de menús que la pista no pisa.
     /// `trazo`: solo para `.mia` y `.reto`, los puntos dibujados, de 0 a 1.
@@ -154,17 +158,43 @@ struct Pista {
         return p
     }
 
-    /// Punto de la línea central más cercano y a qué distancia está.
-    func cercano(_ p: Punto) -> (punto: Punto, distancia: Double) {
-        var mejor = (punto: p, distancia: Double.infinity)
-        for i in centro.indices {
+    /// El sitio con menos calle debajo para poner un letrero de ese tamaño.
+    func claro(_ w: Double, _ h: Double) -> Punto {
+        var mejor = (Punto(x: ancho / 2, y: alto / 2), -Double.infinity)
+        for fila in 0...10 { for col in 0...12 {
+            let p = Punto(x: w / 2 + 20 + (ancho - w - 40) * Double(col) / 12, y: h / 2 + 110 + (alto - h - 170) * Double(fila) / 10)
+            var libre = Double.infinity
+            for u in [-0.5, -0.25, 0, 0.25, 0.5] { for v in [-0.5, 0, 0.5] { libre = min(libre, cercano(Punto(x: p.x + w * u, y: p.y + h * v)).distancia) } }
+            libre = min(libre, medioAncho + borde * 2 + 30) - p.distancia(Punto(x: ancho / 2, y: alto / 2)) * 0.001      // si varios sirven, el más centrado
+            if libre > mejor.1 { mejor = (p, libre) }
+        } }
+        return mejor.0
+    }
+    /// Hacia dónde va la pista en ese punto de la línea central.
+    func sentido(_ i: Int) -> Double {
+        let n = centro.count, a = centro[(i + n - 1) % n], b = centro[(i + 1) % n]
+        return atan2(b.y - a.y, b.x - a.x)
+    }
+    /// Índice que queda a `metros` de `i` por la línea central, hacia adelante o hacia atrás.
+    func seguir(_ i: Int, _ metros: Double) -> Int {
+        let n = centro.count, paso = metros < 0 ? n - 1 : 1
+        var k = i, falta = abs(metros)
+        for _ in 0..<n where falta > 0 { let s = (k + paso) % n; falta -= centro[k].distancia(centro[s]); k = s }
+        return k
+    }
+
+    /// Punto de la línea central más cercano y a qué distancia está. Con `cerca`, solo mira los tramos junto a ese.
+    func cercano(_ p: Punto, cerca: Int? = nil) -> (punto: Punto, distancia: Double, indice: Int) {
+        var mejor = (punto: p, distancia: Double.infinity, indice: 0)
+        let n = centro.count
+        for i in cerca.map({ c in (0..<min(25, n)).map { (c + n - 12 + $0) % n } }) ?? Array(centro.indices) {
             let a = centro[i], b = centro[(i + 1) % centro.count]
             let dx = b.x - a.x, dy = b.y - a.y
             let largo = dx * dx + dy * dy
             let t = largo == 0 ? 0 : min(max(((p.x - a.x) * dx + (p.y - a.y) * dy) / largo, 0), 1)
             let q = Punto(x: a.x + dx * t, y: a.y + dy * t)
             let d = p.distancia(q)
-            if d < mejor.distancia { mejor = (q, d) }
+            if d < mejor.distancia { mejor = (q, d, i) }
         }
         return mejor
     }
@@ -191,9 +221,9 @@ struct Objeto: Equatable {
         }
     }
     /// Punto del objeto más cercano a `p` (la barrera es una línea; lo demás, un punto).
-    func cercano(_ p: Punto) -> Punto {
+    func cercano(_ p: Punto, talla: Double = 1) -> Punto {
         guard tipo == .barrera else { return Punto(x: x, y: y) }
-        let t = min(max((p.x - x) * cos(rumbo) + (p.y - y) * sin(rumbo), -Objeto.medioLargo), Objeto.medioLargo)
+        let t = min(max((p.x - x) * cos(rumbo) + (p.y - y) * sin(rumbo), -Objeto.medioLargo * talla), Objeto.medioLargo * talla)
         return Punto(x: x + cos(rumbo) * t, y: y + sin(rumbo) * t)
     }
 }
@@ -207,6 +237,8 @@ struct Auto {
 
     let carro: Carro
     let nivel: Nivel
+    let talla: Double                   // 1 en el escritorio, menos en las pistas; la velocidad se mide igual en las dos
+    private let desde: Punto, desdeRumbo: Double, parrilla: (punto: Punto, rumbo: Double)?
     var mando = Mando()
     var piloto = true                   // maneja solo hasta que alguien toque una tecla
     private(set) var mandoActual = Mando()
@@ -216,7 +248,7 @@ struct Auto {
     private(set) var tiempo = 0.0
     private(set) var ruedas: (Punto, Punto)?    // llantas traseras, solo si derrapa
     private(set) var humo: [Humo] = []
-    private var meta: Int?
+    private var lugar: Int?             // tramo de la pista por donde va
     private(set) var crono = Cronometro()
     private(set) var cola = false       // Medio y Pro: la cola va suelta
     private(set) var trompo = false     // Pro: perdió el carro
@@ -230,11 +262,16 @@ struct Auto {
     /// Sale chiquito del Dock y crece hasta su tamaño.
     var escala: Double {
         let t = min(tiempo / Auto.duracionSalida, 1)
-        return 0.3 + 0.7 * t * t * (3 - 2 * t)
+        return (0.3 + 0.7 * t * t * (3 - 2 * t)) * talla
     }
 
-    init(carro: Carro, salida: Punto, rumbo: Double, nivel: Nivel = .facil) {
+    /// `parrilla`: en una pista, el sitio donde cae al salir del Dock, ya mirando hacia adelante.
+    init(carro: Carro, salida: Punto, rumbo: Double, nivel: Nivel = .facil, talla: Double = 1, parrilla: (punto: Punto, rumbo: Double)? = nil) {
         self.carro = carro
+        self.talla = talla
+        self.parrilla = parrilla
+        desde = salida
+        desdeRumbo = rumbo
         self.nivel = nivel
         x = salida.x
         y = salida.y
@@ -245,15 +282,26 @@ struct Auto {
 
     fileprivate mutating func paso(_ dt: Double, _ pista: Pista) {
         tiempo += dt
+        if let p = parrilla, saliendo {
+            let t = tiempo / Auto.duracionSalida, s = t * t * (3 - 2 * t), d = p.rumbo - desdeRumbo
+            x = desde.x + (p.punto.x - desde.x) * s
+            y = desde.y + (p.punto.y - desde.y) * s
+            rumbo = desdeRumbo + atan2(sin(d), cos(d)) * s
+            vx = cos(p.rumbo) * 160
+            vy = sin(p.rumbo) * 160
+            mandoActual = Mando(acelerar: true)
+            return
+        }
         mandoActual = saliendo ? Mando(acelerar: true) : piloto ? pilotear(dt, pista) : mando
         let m = mandoActual
-        let giro = min(max(m.giro, -1), 1)
+        var giro = min(max(m.giro, -1), 1)
+        if nivel == .facil && !piloto && !saliendo { giro = guiar(giro, pista) }
 
         // El piloto automático y la salida del Dock siempre van con la física fácil.
         let conAyuda = nivel == .facil || piloto || saliendo
         if conAyuda { cola = false; trompo = false; vira = 0; volante = 0; manejarFacil(m, giro, dt) } else { manejarSerio(m, giro, dt) }
-        x += vx * dt
-        y += vy * dt
+        x += vx * dt * talla
+        y += vy * dt * talla
         darLaVuelta(pista)
         if piloto || saliendo { crono.soltar() } else { crono.seguir(punto, tiempo, pista) }   // solo cuentan las vueltas de una persona
         let lado = abs(-vx * sin(rumbo) + vy * cos(rumbo))
@@ -365,6 +413,39 @@ struct Auto {
         if y < -fuera { y = pista.alto + fuera } else if y > pista.alto + fuera { y = -fuera }
     }
 
+    /// Sigue el tramo más próximo; en un cruce (el ocho) solo mira cerca de donde iba.
+    private mutating func ubicar(_ pista: Pista) -> Int {
+        let c = pista.centro, n = c.count
+        func masCerca(_ r: [Int]) -> Int { r.min { c[$0].distancia(punto) < c[$1].distancia(punto) } ?? 0 }
+        var k = lugar.map { i in masCerca((0..<25).map { (i + n - 12 + $0) % n }) } ?? masCerca(Array(c.indices))
+        if c[k].distancia(punto) > pista.medioAncho * 1.3 { k = masCerca(Array(c.indices)) }
+        lugar = k
+        return k
+    }
+
+    /// Fácil: una mano suave que lleva el carro por la pista. Manda quien maneja; si va en contravía, no se mete.
+    private mutating func guiar(_ giro: Double, _ pista: Pista) -> Double {
+        guard !pista.centro.isEmpty, velocidad > 40 else { return giro }
+        let i = ubicar(pista), v = atan2(vy, vx)
+        guard cos(v - pista.sentido(i)) > 0 else { return giro }
+        let m = pista.centro[pista.seguir(i, 45 + velocidad * 0.2)]
+        let falta = atan2(m.y - y, m.x - x) - v
+        let ayuda = min(max(atan2(sin(falta), cos(falta)) * 1.6, -0.6), 0.6)
+        return min(max(giro + ayuda, -1), 1)
+    }
+
+    /// El muro de la orilla: nadie se sale de la pista. En Fácil además endereza el carro, para seguir sin echar reversa.
+    fileprivate mutating func contener(_ pista: Pista) {
+        // En el cruce del ocho, en Fácil nadie se va por el brazo que no es; en Medio y Pro el cruce queda abierto.
+        let (q, d, i) = pista.cercano(punto, cerca: nivel == .facil ? ubicar(pista) : nil), limite = pista.medioAncho + pista.borde * 0.5 - Auto.radio * talla
+        guard d > limite else { return }
+        let nx = (q.x - x) / d, ny = (q.y - y) / d
+        rebotar(nx, ny, d - limite, rebote: nivel == .facil || piloto ? 1.1 : 1.35)
+        let s = pista.sentido(i), hacia = cos(rumbo - s) > -0.25 ? s : s + .pi
+        let falta = atan2(sin(hacia - rumbo), cos(hacia - rumbo)), tope = (nivel == .facil || piloto ? 0.06 : 0.025)
+        if mandoActual.acelerar { rumbo += min(max(falta, -tope), tope) }
+    }
+
     /// Piloto automático: apunta un poco más adelante en la pista. Si se atasca contra algo, echa reversa.
     private mutating func pilotear(_ dt: Double, _ pista: Pista) -> Mando {
         quieto = velocidad < 40 && reversa <= 0 ? quieto + dt : 0
@@ -384,16 +465,9 @@ struct Auto {
             metas = pista.centro
             cerca = pista.medioAncho * 1.25
         }
-        var i = meta ?? 0
-        if !pista.centro.isEmpty {
-            // Sigue el tramo más próximo; en un cruce (el ocho) solo mira hacia adelante de donde iba.
-            func masCerca(_ r: [Int]) -> Int { r.min { metas[$0].distancia(punto) < metas[$1].distancia(punto) } ?? 0 }
-            let ventana = (0..<30).map { (i + metas.count - 12 + $0) % metas.count }
-            let k = meta == nil ? masCerca(Array(metas.indices)) : masCerca(ventana)
-            i = metas[k].distancia(punto) > pista.medioAncho * 3 ? masCerca(Array(metas.indices)) : k
-        }
+        var i = pista.centro.isEmpty ? lugar ?? 0 : ubicar(pista)
         for _ in 0..<metas.count where metas[i % metas.count].distancia(punto) < cerca { i = (i + 1) % metas.count }
-        meta = i
+        if pista.centro.isEmpty { lugar = i }
         let m = metas[i]
         var falta = atan2(m.y - y, m.x - x) - atan2(vy, vx)
         if velocidad < 60 { falta = atan2(m.y - y, m.x - x) - rumbo }
@@ -403,7 +477,7 @@ struct Auto {
         if !pista.centro.isEmpty {
             let n = metas.count, a = metas[(i + n - 3) % n], b = metas[(i + 5) % n], c = metas[(i + 13) % n]
             let curva = atan2(c.y - b.y, c.x - b.x) - atan2(b.y - a.y, b.x - a.x)
-            ideal = (430 - 190 * min(abs(atan2(sin(curva), cos(curva))), 1.1)) * min(carro.agarreDerrape / 2.2, 1).squareRoot()
+            ideal = (450 - 190 * min(abs(atan2(sin(curva), cos(curva))), 1.1)) * min(carro.agarreDerrape / 2.2, 1).squareRoot()
         }
         let rapido = velocidad > 240
         return Mando(giro: min(max(falta * 2.6, -1), 1),
@@ -417,7 +491,7 @@ struct Auto {
         humo.removeAll { $0.edad > Auto.vidaDelHumo }
         guard derrapa else { ruedas = nil; esperaHumo = 0; return }
         let fx = cos(rumbo), fy = sin(rumbo)
-        func rueda(_ lado: Double) -> Punto { Punto(x: x - fx * 29 - fy * 17 * lado, y: y - fy * 29 + fx * 17 * lado) }
+        func rueda(_ lado: Double) -> Punto { Punto(x: x + (-fx * 29 - fy * 17 * lado) * talla, y: y + (-fy * 29 + fx * 17 * lado) * talla) }
         let r = (rueda(-1), rueda(1))
         ruedas = r
         esperaHumo -= dt
@@ -429,13 +503,13 @@ struct Auto {
     }
 
     /// Saca el carro de algo sólido. (nx, ny) apunta del obstáculo hacia el carro.
-    fileprivate mutating func rebotar(_ nx: Double, _ ny: Double, _ sobra: Double) {
+    fileprivate mutating func rebotar(_ nx: Double, _ ny: Double, _ sobra: Double, rebote: Double = 1.35) {
         x += nx * sobra
         y += ny * sobra
         let contra = vx * nx + vy * ny
         if contra < 0 {
-            vx -= nx * contra * 1.35
-            vy -= ny * contra * 1.35
+            vx -= nx * contra * rebote
+            vy -= ny * contra * rebote
         }
     }
 }
@@ -456,6 +530,15 @@ struct Juego {
         self.rumbo = rumbo
         self.objetos = objetos
         objetosIniciales = objetos
+        if !pista.centro.isEmpty {
+            // En una pista salen por parejas del tramo más cercano al garaje, como en una parrilla.
+            let c = pista.centro, i0 = c.indices.min { c[$0].distancia(salida) < c[$1].distancia(salida) }!
+            autos = carros.enumerated().map { i, carro in
+                let k = pista.seguir(i0, -Double(i / 2) * 75), s = pista.sentido(k), lado = carros.count == 1 ? 0 : (i % 2 == 0 ? 1 : -1) * pista.medioAncho * 0.45
+                return Auto(carro: carro, salida: salida, rumbo: rumbo, nivel: nivel, talla: pista.talla, parrilla: (Punto(x: c[k].x - sin(s) * lado, y: c[k].y + cos(s) * lado), s))
+            }
+            return
+        }
         // Los carros salen lado a lado, y juntos se corren si el garaje queda contra una esquina.
         let mitad = Double(carros.count - 1) * 40 + 30
         func cabe(_ v: Double, _ largo: Double, _ cuanto: Double) -> Double { cuanto < 0.5 || largo < mitad * 2 ? v : min(max(v, mitad), largo - mitad) }
@@ -468,8 +551,9 @@ struct Juego {
 
     /// Alguien paró su carro en el puesto del garaje. Pasar rápido por encima no cuenta, ni el piloto automático.
     /// Con tres o cuatro jugadores solo cuenta el primero: que nadie acabe la carrera de los demás sin querer.
+    /// En una pista tampoco: el puesto queda encima de la calle.
     func parqueado(en puesto: Punto) -> Bool {
-        (autos.count > 2 ? autos[..<1] : autos[...]).contains { !$0.piloto && $0.tiempo > 3 && $0.velocidad < 130 && $0.punto.distancia(puesto) < 52 }
+        pista.centro.isEmpty && (autos.count > 2 ? autos[..<1] : autos[...]).contains { !$0.piloto && $0.tiempo > 3 && $0.velocidad < 130 && $0.punto.distancia(puesto) < 52 }
     }
 
     /// Todos vuelven al Dock y los conos a su puesto.
@@ -488,7 +572,7 @@ struct Juego {
     private mutating func paso(_ dt: Double) {
         for i in autos.indices {
             autos[i].paso(dt, pista)
-            if !autos[i].saliendo { tocarObjetos(i) }
+            if !autos[i].saliendo { tocarObjetos(i); if !pista.centro.isEmpty { autos[i].contener(pista) } }
         }
         for i in autos.indices { for k in autos.indices where k > i && !autos[i].saliendo && !autos[k].saliendo { chocar(i, k) } }
         for k in objetos.indices where objetos[k].vx != 0 || objetos[k].vy != 0 {
@@ -505,8 +589,8 @@ struct Juego {
 
     private mutating func tocarObjetos(_ i: Int) {
         for k in objetos.indices {
-            let o = objetos[k], c = o.cercano(autos[i].punto)
-            let d = max(autos[i].punto.distancia(c), 0.001), junto = o.radio + Auto.radio
+            let o = objetos[k], c = o.cercano(autos[i].punto, talla: pista.talla)
+            let d = max(autos[i].punto.distancia(c), 0.001), junto = (o.radio + Auto.radio) * pista.talla
             guard d < junto else { continue }
             let nx = (autos[i].x - c.x) / d, ny = (autos[i].y - c.y) / d
             switch o.tipo {
@@ -514,8 +598,8 @@ struct Juego {
                 autos[i].turbo()
             case .cono:
                 guard autos[i].velocidad > 30 else { continue }
-                objetos[k].vx = autos[i].vx * 1.1 - nx * 90
-                objetos[k].vy = autos[i].vy * 1.1 - ny * 90
+                objetos[k].vx = (autos[i].vx * 1.1 - nx * 90) * pista.talla
+                objetos[k].vy = (autos[i].vy * 1.1 - ny * 90) * pista.talla
                 objetos[k].vueltas = (nx * autos[i].vy - ny * autos[i].vx) > 0 ? 14 : -14
                 objetos[k].tumbado = true
             case .llantas, .barrera:
@@ -525,7 +609,7 @@ struct Juego {
     }
 
     private mutating func chocar(_ a: Int, _ b: Int) {
-        let d = max(autos[a].punto.distancia(autos[b].punto), 0.001), junto = Auto.radio * 2
+        let d = max(autos[a].punto.distancia(autos[b].punto), 0.001), junto = Auto.radio * 2 * pista.talla
         guard d < junto else { return }
         let nx = (autos[a].x - autos[b].x) / d, ny = (autos[a].y - autos[b].y) / d
         let acercan = (autos[a].vx - autos[b].vx) * nx + (autos[a].vy - autos[b].vy) * ny

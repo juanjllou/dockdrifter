@@ -246,7 +246,7 @@ comprobar(leido?.nivel == .facil && Reto(mensaje: Reto(centro: reto.centro, ango
 comprobar(leido?.tiempo == 12.34 && leido?.carro == "turbo" && leido?.objetos.count == 2 && leido?.objetos[1].tipo == .barrera, "el reto llega con tiempo, carro y objetos")
 comprobar(error < 8 && suya.medioAncho == mio.medioAncho && suya.centro.count > 40, "la pista del amigo queda igual (máximo \(Int(error)) puntos de diferencia)")
 comprobar(reto.codigo.count < 1500 && Reto(mensaje: leido?.codigo ?? "") != nil, "el código es corto y se puede reenviar")
-func malo(_ json: String) -> Bool { Reto(mensaje: "DR1." + Data(json.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")) == nil }
+func malo(_ json: String) -> Bool { Reto(mensaje: "DR2." + Data(json.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")) == nil }
 let pts = Array(repeating: "5", count: 40).joined(separator: ",")
 comprobar(Reto(mensaje: "hola") == nil && Reto(mensaje: String(reto.codigo.prefix(200))) == nil && malo("{\"p\":[\(pts),99999,1],\"a\":false,\"o\":[],\"t\":900,\"c\":\"x\"}")
           && malo("{\"p\":[\(pts)],\"a\":false,\"o\":[[9,1,1,1]],\"t\":900,\"c\":\"x\"}") && malo("{\"p\":[\(pts)],\"a\":false,\"o\":[],\"t\":-5,\"c\":\"x\"}"),
@@ -331,5 +331,63 @@ let bloqueos = [Objeto(tipo: .barrera, x: 1000, y: 700), Objeto(tipo: .llantas, 
 var z = nuevo(.ovalo, [Carro.todos[0]], bloqueos), quieto = 0, peor = 0
 correr(&z, 40) { quieto = $0.autos[0].velocidad < 25 ? quieto + 1 : 0; peor = max(peor, quieto) }
 comprobar(peor < 120 && z.autos[0].humo.count < 90, "el piloto no se queda atascado")
+
+// Las pistas: con muro, con carros más pequeños y fáciles de completar.
+/// Alguien que apenas empieza: teclas enteras, ve el carro con 0,23 s de atraso y casi nunca suelta el gas.
+func principiante(_ t: Pista.Tipo, _ carro: Carro, _ nivel: Nivel, gira: Bool = true) -> (vueltas: Int, afuera: Int, quieto: Int) {
+    let p = nuevo(t).pista, c = p.centro
+    var j = Juego(carros: [carro], pista: p, salida: Punto(x: 735, y: 30), nivel: nivel), visto: [(Punto, Double, Double)] = []
+    var mando = Mando(acelerar: true), k = -1, vueltas = 0, antes: Double?, afuera = 0, quieto = 0
+    for q in 0..<(45 * 60) {
+        let a = j.autos[0]
+        visto.append((a.punto, a.velocidad > 50 ? atan2(a.vy, a.vx) : a.rumbo, a.velocidad))
+        if q % 7 == 0 && gira && !a.saliendo {
+            let (donde, va, v) = visto[max(0, visto.count - 14)]
+            k = k < 0 || c[k].distancia(donde) > 300 ? p.cercano(donde).indice : p.cercano(donde, cerca: k).indice
+            let m = c[p.seguir(k, 110 + v * 0.22)], f = atan2(m.y - donde.y, m.x - donde.x) - va, e = atan2(sin(f), cos(f))
+            mando = Mando(giro: e > 0.22 ? 1 : e < -0.22 ? -1 : 0, acelerar: abs(e) < 1.1 || v < 160, frenar: nivel != .facil && abs(e) > 1 && v > 300)
+        }
+        j.autos[0].piloto = a.saliendo
+        j.autos[0].mando = mando
+        j.avanzar(1.0 / 60)
+        if let u = j.autos[0].crono.ultima, u != antes { antes = u; vueltas += 1 }
+        if !j.autos[0].saliendo && p.cercano(j.autos[0].punto).distancia > p.medioAncho { afuera += 1 }
+        quieto = j.autos[0].velocidad < 25 ? quieto + 1 : quieto
+    }
+    return (vueltas, afuera, quieto)
+}
+for t in [Pista.Tipo.ovalo, .ocho, .montana, .mia] {
+    let todos = Carro.todos.map { principiante(t, $0, .facil) }
+    comprobar(todos.allSatisfy { $0.vueltas >= 2 && $0.afuera == 0 && $0.quieto < 60 }, "un principiante completa la pista con cualquier carro · \(t.nombre) \(todos.map(\.vueltas))")
+    comprobar(principiante(t, Carro.todos[0], .facil, gira: false).vueltas >= 2, "en Fácil, con solo el gas también se llega · \(t.nombre)")
+    for nivel in [Nivel.medio, .pro] {
+        let r = Carro.todos.map { principiante(t, $0, nivel) }
+        comprobar(r.allSatisfy { $0.afuera == 0 && $0.quieto < 300 }, "el muro no deja salir ni atrapa · \(nivel.nombre) · \(t.nombre) \(r.map(\.quieto).max()!)")
+    }
+}
+// A fondo y contra el muro, en cualquier dirección y con cualquier carro.
+for t in [Pista.Tipo.ovalo, .ocho, .montana, .mia] {
+    var peorSalida = 0.0
+    for nivel in Nivel.allCases { for giro in [-1.0, -0.3, 0, 0.3, 1] {
+        var b = Juego(carros: [Carro.con(id: "formula")], pista: nuevo(t).pista, salida: Punto(x: 735, y: 30), nivel: nivel)
+        correr(&b, 12) { _ in }
+        b.autos[0].piloto = false
+        b.autos[0].mando = Mando(giro: giro, acelerar: true)
+        correr(&b, 8) { peorSalida = max(peorSalida, $0.pista.cercano($0.autos[0].punto).distancia - $0.pista.medioAncho) }
+    } }
+    comprobar(peorSalida < 1, "nadie atraviesa el muro · \(t.nombre) (\(Int(peorSalida)))")
+}
+var enParrilla = Juego(carros: ["rayo", "gt", "copa", "potro"].map(Carro.con(id:)), pista: nuevo(.ovalo).pista, salida: Punto(x: 735, y: 30))
+correr(&enParrilla, Auto.duracionSalida)
+comprobar(enParrilla.autos.allSatisfy { a in
+    let q = enParrilla.pista.cercano(a.punto)
+    return q.distancia < enParrilla.pista.medioAncho * 0.6 && cos(a.rumbo - enParrilla.pista.sentido(q.indice)) > 0.95 && a.escala < 0.7
+}, "en una pista todos caen adentro, derechos y más pequeños")
+comprobar((0..<4).allSatisfy { i in (0..<i).allSatisfy { enParrilla.autos[i].punto.distancia(enParrilla.autos[$0].punto) > Auto.radio * 2 * 0.6 } }, "en la parrilla nadie sale encima de otro")
+comprobar(nuevo(.libre).autos[0].talla == 1 && nuevo(.ovalo).pista.talla < 1, "en el escritorio libre el carro sigue de su tamaño")
+var parado = Juego(carros: [Carro.todos[0]], pista: nuevo(.ovalo).pista, salida: Punto(x: 735, y: 30))
+correr(&parado, 1); parado.autos[0].piloto = false; correr(&parado, 6)
+comprobar(parado.autos[0].velocidad < 30 && !parado.parqueado(en: parado.autos[0].punto), "en una pista, frenar no cierra la carrera")
+comprobar(Reto.esViejo("x DR1.abc") && !Reto.esViejo(reto.codigo) && Reto(mensaje: reto.codigo.replacingOccurrences(of: "DR2.", with: "DR1.")) == nil, "un reto de la versión anterior se reconoce y no se mezcla")
 
 exit(fallas == 0 ? 0 : 1)

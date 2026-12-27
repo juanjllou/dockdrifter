@@ -57,7 +57,9 @@ struct Reto: Equatable {
     var nivel = Nivel.facil
 
     private struct Plano: Codable { var p: [Int]; var a: Bool; var o: [[Int]]; var t: Int; var c: String; var n: Int? }
-    private static let marca = "DR1."
+    /// Sube cuando cambia la física: un tiempo de antes no se puede comparar con uno de ahora.
+    private static let marca = "DR2."
+    static func esViejo(_ mensaje: String) -> Bool { mensaje.contains("DR1.") }
 
     var codigo: String {
         let cada = Swift.max(1, centro.count / 70)
@@ -70,7 +72,7 @@ struct Reto: Equatable {
 
     /// Lee un reto dentro de cualquier mensaje. Viene de afuera: todo se revisa y lo raro se rechaza.
     init?(mensaje: String) {
-        guard mensaje.utf8.count < 60_000, let r = mensaje.range(of: "DR1\\.[A-Za-z0-9_-]{40,20000}", options: .regularExpression) else { return nil }
+        guard mensaje.utf8.count < 60_000, let r = mensaje.range(of: "DR2\\.[A-Za-z0-9_-]{40,20000}", options: .regularExpression) else { return nil }
         var b = mensaje[r].dropFirst(Reto.marca.count).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         while b.count % 4 != 0 { b += "=" }
         guard let d = Data(base64Encoded: b), let g = try? JSONDecoder().decode(Plano.self, from: d),

@@ -462,14 +462,20 @@ enum Arte {
 
     static func pista(_ p: Pista) {
         guard !p.centro.isEmpty else { return }
-        let c = camino(p), ancho = p.medioAncho * 2, borde = max(2.0, ancho * 0.09)
+        let c = camino(p), ancho = p.medioAncho * 2, borde = p.borde
         func trazar(_ grosor: Double, _ tinta: NSColor, _ guion: [CGFloat] = []) {
             c.lineWidth = grosor
             c.setLineDash(guion.isEmpty ? nil : guion, count: guion.count, phase: 0)
             tinta.setStroke()
             c.stroke()
         }
-        trazar(ancho + borde * 2.6, color(0x000000, 0.25))
+        // El muro: sombra, lámina de metal con su filo de luz y postes.
+        let muro = max(3, borde * 0.55), afuera = ancho + borde * 2
+        trazar(afuera + muro * 3.6, color(0x000000, 0.3))
+        trazar(afuera + muro * 2, color(0x6B7480))
+        trazar(afuera + muro * 1.5, color(0xDDE2E8))
+        trazar(afuera + muro * 0.9, color(0x98A1AD))
+        trazar(afuera + muro * 2, color(0x2F353D), [muro * 0.5, muro * 5])
         trazar(ancho + borde * 2, color(0xF5F5F5))
         trazar(ancho + borde * 2, color(0xE0202A), [borde * 3, borde * 3])
         trazar(ancho, p.tipo == .ovalo ? color(0xB81519) : color(0x2B2D33))
