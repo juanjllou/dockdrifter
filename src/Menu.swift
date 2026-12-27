@@ -48,7 +48,7 @@ final class Timon: ObservableObject { @Published var giro: Double? }
 struct VistaTimon: View {
     @ObservedObject var t: Timon
     var body: some View {
-        let a = abs(t.giro ?? 0) > 0.75
+        let a = Mando.derrapa(t.giro ?? 0)
         Image(systemName: "steeringwheel").resizable().scaledToFit().frame(width: 72, height: 72).padding(10)
             .foregroundStyle(t.giro == nil ? Color.secondary.opacity(0.5) : a ? .orange : .accentColor)
             .rotationEffect(.radians(t.giro ?? 0))

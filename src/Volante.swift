@@ -6,6 +6,9 @@ import Vision
 final class Volante: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private let cola = DispatchQueue(label: "volante")
     private var camara: AVCaptureSession?       // solo se toca en `cola`
+    private var deCola = 0                      // el turno de esa cámara; solo se toca en `cola`
+    private var avisos: [NSObjectProtocol] = []
+    private static let paciencia = 0.45         // segundos sin ver las manos antes de soltar el carro
     private var turno = 0                       // cambia al prender y apagar: lo que llegue de un turno viejo no cuenta
     private var suave: Double?, cuando = 0.0, vio = false, lector = LectorDeManos()
     var alCambiar: ((String) -> Void)?
@@ -13,7 +16,7 @@ final class Volante: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
 
     /// Al soltar el volante, el carro deja de recibir órdenes.
     var mando: Mando? {
-        guard let suave, ProcessInfo.processInfo.systemUptime - cuando < 0.45 else { return nil }
+        guard let suave, ProcessInfo.processInfo.systemUptime - cuando < Volante.paciencia else { return nil }
         return Mando(volante: suave)
     }
 
@@ -39,6 +42,8 @@ final class Volante: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         (suave, vio) = (nil, false)
         lector.soltar()
         alGirar?(nil)
+        avisos.forEach(NotificationCenter.default.removeObserver)
+        avisos = []
         cola.async { [self] in
             camara?.stopRunning()
             camara = nil
@@ -49,7 +54,7 @@ final class Volante: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
 
     private func abrir(_ t: Int) {
         // La del Mac primero: así no se prende por sorpresa la del teléfono.
-        let hay = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external], mediaType: .video, position: .unspecified).devices
+        let hay = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external], mediaType: .video, position: .unspecified).devices.filter { !$0.isContinuityCamera }
         guard let aparato = hay.first(where: { $0.deviceType == .builtInWideAngleCamera }) ?? hay.first,
               let entrada = try? AVCaptureDeviceInput(device: aparato) else { alCambiar?("No encuentro una cámara en este Mac, o la está usando otra app."); return }
         let s = AVCaptureSession(), salida = AVCaptureVideoDataOutput()
@@ -64,23 +69,38 @@ final class Volante: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         }
         salida.setSampleBufferDelegate(self, queue: cola)
         alCambiar?("Muéstrale las dos manos a la cámara, como si agarraras un timón.")
+        let deSesion = [AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification].map { ($0, s as AnyObject) }
+        avisos = (deSesion + [(AVCaptureDevice.wasDisconnectedNotification, aparato)]).map { n, de in
+            NotificationCenter.default.addObserver(forName: n, object: de, queue: .main) { [weak self] _ in self?.fallo(t) }
+        }
         cola.async { [self] in
             guard DispatchQueue.main.sync(execute: { t == turno }) else { return }
-            camara = s
+            (camara, deCola) = (s, t)
             s.startRunning()
+            if !s.isRunning { DispatchQueue.main.async { [weak self] in self?.fallo(t) } }
         }
+    }
+
+    private func fallo(_ t: Int) {
+        guard t == turno else { return }
+        apagar()
+        alCambiar?("La cámara dejó de responder. Revisa que otra app no la esté usando y escoge Volante otra vez.")
     }
 
     func captureOutput(_ o: AVCaptureOutput, didOutput b: CMSampleBuffer, from c: AVCaptureConnection) {
         guard let i = CMSampleBufferGetImageBuffer(b) else { return }
         let v = Volante.mirar(VNImageRequestHandler(cvPixelBuffer: i), aspecto: Double(CVPixelBufferGetWidth(i)) / Double(CVPixelBufferGetHeight(i)))
-        DispatchQueue.main.async { [weak self] in self?.llego(v.manos, v.munecas) }
+        let t = deCola
+        DispatchQueue.main.async { [weak self] in
+            guard let self, t == turno else { return }      // la cámara se apagó mientras se miraba esta imagen
+            llego(v.manos, v.munecas)
+        }
     }
 
     private func llego(_ manos: [LectorDeManos.Mano], _ munecas: [(Double, Double)]) {
         let ya = ProcessInfo.processInfo.systemUptime
         guard let g = lector.leer(manos, munecas: munecas) else {
-            if suave != nil, ya - cuando > 0.45 { suave = nil; lector.soltar(); alGirar?(nil) }
+            if suave != nil, ya - cuando > Volante.paciencia { suave = nil; lector.soltar(); alGirar?(nil) }
             return
         }
         suave = suave.map { $0 + (g - $0) * 0.55 } ?? g      // le quita el temblor

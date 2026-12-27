@@ -284,6 +284,13 @@ let con2 = ojo.leer(dos(0.2), munecas: [])!, con1 = ojo.leer([dos(0.5)[1]], mune
 comprobar(abs(con2 - 0.2) < 1e-9 && abs(con1 - 0.5) < 1e-9 && abs(conW - atan2(0.2, 0.4)) < 1e-9, "si se tapa una mano el volante sigue con la otra o con las muñecas")
 comprobar(ojo.leer(dos(-1), munecas: []) == nil && ojo.leer(dos(-1), munecas: []) != nil, "un salto imposible se ignora una vez")
 ojo.soltar()
+let barrido = stride(from: 0.0, through: 1.9, by: 0.1).map { ojo.leer(dos($0), munecas: []) }, vuelta = stride(from: 1.9, through: -1.9, by: -0.1).map { ojo.leer(dos($0), munecas: []) }
+comprobar(zip(barrido, stride(from: 0.0, through: 1.9, by: 0.1)).allSatisfy { abs(($0 ?? 9) - $1) < 1e-9 } && zip(vuelta, stride(from: 1.9, through: -1.9, by: -0.1)).allSatisfy { abs(($0 ?? 9) - $1) < 1e-9 }, "pasarse de la vertical no voltea el timón")
+ojo.soltar()
+_ = ojo.leer(dos(0.1), munecas: [])
+let malo = ojo.leer([dos(0.1)[0], .init(derecha: false, x: 0.5, y: 0.9, rumbo: 2.1)], munecas: []), sigue = ojo.leer([dos(0.2)[1]], munecas: [])
+comprobar(malo == nil && abs((sigue ?? 9) - 0.2) < 1e-9, "una mano falsa no daña el control con una sola mano")
+ojo.soltar()
 comprobar(ojo.leer([dos(0.5)[1]], munecas: []) == nil, "al soltar el volante se olvida cómo estaban las manos")
 var conVolante = aMano()
 conVolante.autos[0].mando = Mando(volante: 0.4)

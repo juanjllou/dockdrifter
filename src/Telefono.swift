@@ -21,7 +21,8 @@ final class Telefono {
         // Si el Mac cambia de red, la dirección vieja ya no sirve: se abre otra vez, con código nuevo.
         let r = NWPathMonitor()
         r.pathUpdateHandler = { [weak self, weak r] _ in
-            guard let self, let r, r === self.red, Telefono.direccion() != self.ip else { return }
+            // Un corte corto que vuelve con la misma dirección no cambia el código: el teléfono se reconecta solo.
+            guard let self, let r, r === self.red, let d = Telefono.direccion(), d != self.ip || self.paginas == nil else { return }
             self.cerrar()
             self.abrir()
         }

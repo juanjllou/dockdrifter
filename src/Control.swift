@@ -19,10 +19,12 @@ extension Mando {
 
     /// Las manos dan la dirección y el carro acelera solo; girar a fondo tira el freno de mano. `volante`: radianes hacia la derecha.
     init(volante: Double) {
-        let quieto = 0.09, tope = 0.6, derrape = 0.75      // 5 grados no hacen nada, con 34 dobla del todo y con 43 derrapa
+        let quieto = 0.09, tope = 0.6      // 5 grados no hacen nada, con 34 dobla del todo y con 43 derrapa
         let g = min(max((abs(volante) - quieto) / (tope - quieto), 0), 1)
-        self.init(giro: volante > 0 ? -g : g, acelerar: true, frenoDeMano: abs(volante) > derrape)
+        self.init(giro: volante > 0 ? -g : g, acelerar: true, frenoDeMano: Mando.derrapa(volante))
     }
+
+    static func derrapa(_ volante: Double) -> Bool { abs(volante) > 0.75 }
 
     /// El ángulo entre las dos manos, vistas de frente y sin espejo: la mano derecha sale a la izquierda de la imagen.
     /// Con las manos casi juntas no hay ángulo que valga.
@@ -54,14 +56,17 @@ struct LectorDeManos {
         var g: Double?
         if manos.count == 2 { g = Mando.inclinacion((manos[0].x, manos[0].y), (manos[1].x, manos[1].y)) }
         if g == nil, munecas.count == 2 { g = Mando.inclinacion(munecas[0], munecas[1]) }
-        if let g {
-            for m in manos { if let d = m.derecha { base[d] = m.rumbo - g } }
-        } else if manos.count == 1, let d = manos[0].derecha, let b = base[d] {
+        let dosPuntas = g != nil
+        // Al pasar de la vertical las manos se cruzan y el ángulo saltaría al otro lado: se sigue por donde venía.
+        if let n = g, let a = antes { g = a + remainder(n - a, .pi) }
+        if !dosPuntas, manos.count == 1, let d = manos[0].derecha, let b = base[d] {
             g = LectorDeManos.vuelta(manos[0].rumbo - b)
         }
         // Un salto de más de 60 grados entre dos imágenes es un error de lectura, no una mano.
-        if let n = g, let a = antes, abs(LectorDeManos.vuelta(n - a)) > 1.05 { antes = nil; return nil }
-        antes = g
+        // Más allá de 126 grados nadie gira un volante sin soltarlo: también es un error.
+        if let n = g, abs(n) > 2.2 || antes.map({ abs(LectorDeManos.vuelta(n - $0)) > 1.05 }) == true { antes = nil; return nil }
+        if dosPuntas, let g { for m in manos { if let d = m.derecha { base[d] = m.rumbo - g } } }
+        antes = g ?? antes
         return g
     }
     /// Al soltar el volante se olvida todo: con una sola mano no se empieza.
