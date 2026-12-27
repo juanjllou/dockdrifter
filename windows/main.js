@@ -19,23 +19,18 @@ function recordarRaton() { raton = enBarra() ?? raton }
 function crear() {
   Menu.setApplicationMenu(null)
   recordarRaton()
-  w = new BrowserWindow({ ...screen.getPrimaryDisplay().bounds, title: 'DockDrifter', icon: path.join(__dirname, 'arte', 'app.png'), show: false, frame: false, transparent: true, hasShadow: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+  w = new BrowserWindow({ ...screen.getPrimaryDisplay().bounds, title: 'DockDrifter', icon: path.join(__dirname, 'arte', 'app.png'), show: false, frame: false, transparent: true, hasShadow: false, resizable: false, maximizable: false, fullscreenable: false,
     webPreferences: { preload: path.join(__dirname, 'puente.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false } })
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   w.webContents.on('will-navigate', e => e.preventDefault())
   w.loadFile(path.join(__dirname, 'index.html'))
   w.once('ready-to-show', () => { w.show(); w.focus() })
-  // Un clic en el garaje de la barra de tareas mientras se maneja: la ventana pierde el foco y lo recupera ahí mismo. El carro se guarda.
-  // La ventana no se deja minimizar: al volver de minimizada, Windows la dibuja a tres cuadros por segundo.
-  let perdido = 0
-  w.on('focus', () => {
-    recordarRaton()
-    const garaje = modo === 'juego' && Date.now() - perdido < 700 && enBarra()
-    di('foco', true)
-    if (garaje) di('parquear')
-  })
-  w.on('blur', () => { perdido = Date.now(); di('foco', false); if (modo === 'juego') atravesar(true) })
-  w.on('minimize', () => setTimeout(() => { if (w) { w.restore(); w.hide(); w.show(); w.focus() } }, 50))      // Windows + D y parecidos
+  w.on('focus', () => { recordarRaton(); di('foco', true) })
+  w.on('blur', () => { di('foco', false); if (modo === 'juego') atravesar(true) })
+  // Un clic en el garaje de la barra de tareas mientras se maneja: Windows minimiza la ventana. Se trae de vuelta y el carro se guarda.
+  w.on('minimize', () => { if (modo === 'juego' && enBarra()) setTimeout(() => { if (w) { w.restore(); di('parquear') } }, 50) })
+  // Al volver de minimizada, Windows la dibuja a tres cuadros por segundo hasta que se esconde y se muestra otra vez.
+  w.on('restore', () => { w.hide(); w.show(); w.focus() })
   w.on('closed', () => { w = null; app.quit() })
   screen.on('display-metrics-changed', () => { if (w) { w.setBounds(screen.getPrimaryDisplay().bounds); di('pantalla', pantalla()) } })
   // Encima de la barra de tareas los clics pasan de largo: así se puede tocar el garaje mientras se juega.
