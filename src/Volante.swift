@@ -84,7 +84,7 @@ final class Volante: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private func fallo(_ t: Int) {
         guard t == turno else { return }
         apagar()
-        alCambiar?("La cámara dejó de responder. Revisa que otra app no la esté usando y escoge Volante otra vez.")
+        alCambiar?("La cámara dejó de responder. Revisa que otra app no la esté usando. Luego escoge Teclado y otra vez Volante.")
     }
 
     func captureOutput(_ o: AVCaptureOutput, didOutput b: CMSampleBuffer, from c: AVCaptureConnection) {

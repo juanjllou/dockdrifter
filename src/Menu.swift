@@ -325,8 +325,13 @@ extension Menu {
             w.isReleasedWhenClosed = false
             w.contentViewController = NSHostingController(rootView: Menu(alto: alto, s: s, pistaDe: { Pista($0, ancho: 1040, alto: 700) }, arrancar: {}, editar: { _ in }, compartir: { _ in }, pegarReto: {}))
             func mide(_ minimo: Double) -> Bool {
-                RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-                let h = w.contentView?.frame.height ?? 0, bien = h >= min(minimo, alto - 10) && h <= alto
+                // Se espera a que la ventana se acomode; en un Mac ocupado tarda más.
+                var h = 0.0, bien = false
+                for _ in 0..<20 where !bien {
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+                    h = Double(w.contentView?.frame.height ?? 0)
+                    bien = h >= min(minimo, alto - 10) && h <= alto
+                }
                 print(bien ? "ok" : "FALLA", "menú de \(s.jugadores) con \(s.control.nombre): \(Int(h)) de \(Int(alto))")
                 return bien
             }

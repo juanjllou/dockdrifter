@@ -74,7 +74,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         turno += 1
         guard seleccion.control == .telefono, turno % 6 == 0 else { return }
         for (i, a) in j.autos.enumerated() {
-            telefono.contar(i, velocidad: a.velocidad, derrapa: a.derrapando, vuelta: a.crono.inicio.map { Cronometro.texto(a.tiempo - $0) } ?? "", mejor: a.crono.mejor.map(Cronometro.texto) ?? "")
+            telefono.contar(i, velocidad: a.velocidad, derrapa: a.derrapando, vuelta: a.crono.inicio.map { Cronometro.texto(a.tiempo - $0) } ?? "")
         }
     }
 
@@ -121,6 +121,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         reloj = nil
         parqueando = false
         escena = nil
+        telefono.descansar()
         teclas.removeAll()
         barra?.orderOut(nil)
         barra = nil
@@ -364,6 +365,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if e.juego.autos.allSatisfy(\.piloto) { return }
         reloj?.invalidate()
         reloj = nil
+        telefono.descansar()
         e.alphaValue = 0.45
     }
 

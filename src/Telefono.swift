@@ -30,6 +30,7 @@ final class Telefono {
 
     private(set) var enlaces: [String] = []
     var conectados: [Bool] { puestos.prefix(activos).map { $0.mano != nil } }
+    var direccion: () -> String? = Telefono.direccion, espera = 6.0      // las pruebas las cambian
     var alCambiar: ((String) -> Void)?
     var ficha: ((Int) -> Ficha)?
 
@@ -69,13 +70,26 @@ final class Telefono {
         let r = NWPathMonitor()
         r.pathUpdateHandler = { [weak self, weak r] _ in
             // Un corte corto que vuelve con la misma dirección no cambia nada: el teléfono se reconecta solo.
-            guard let self, let r, r === self.red, let d = Telefono.direccion(), d != self.ip || self.paginas == nil else { return }
-            self.cerrar()
-            self.deNuevo()
+            guard let self, let r, r === self.red else { return }
+            self.cambioLaRed()
         }
         red = r
         deNuevo()
         r.start(queue: .main)
+    }
+
+    func cambioLaRed() {
+        if let d = direccion() {
+            if d != ip || paginas == nil { cerrar(); deNuevo() }
+            return
+        }
+        // Sin red por un rato largo: los códigos ya no sirven, y el menú lo dice en vez de seguir mostrándolos.
+        let antes = red
+        DispatchQueue.main.asyncAfter(deadline: .now() + espera) { [weak self] in
+            guard let self, red != nil, red === antes, paginas != nil, direccion() == nil else { return }
+            cerrar()
+            deNuevo()
+        }
     }
 
     /// Siempre el mismo puerto. Solo si otro programa lo tiene se usa uno prestado, sin olvidar el de siempre.
@@ -90,7 +104,7 @@ final class Telefono {
     private func deNuevo() { (puertoLibre, intentos) = (false, 0); abrir() }
 
     private func abrir() {
-        ip = Telefono.direccion()
+        ip = direccion()
         guard let ip else { alCambiar?("Conecta este Mac al Wi-Fi. Los códigos aparecen solos."); return }
         let ws = NWProtocolWebSocket.Options()
         ws.autoReplyPing = true
@@ -231,11 +245,13 @@ final class Telefono {
     }
 
     /// El tablero: velocidad, si derrapa y los tiempos. Si la red va lenta se salta el dato, no se hace fila.
-    func contar(_ i: Int, velocidad: Double, derrapa: Bool, vuelta: String, mejor: String) {
+    func contar(_ i: Int, velocidad: Double, derrapa: Bool, vuelta: String) {
         guard puestos.indices.contains(i), puestos[i].mano != nil, !puestos[i].enviando else { return }
         puestos[i].enviando = true
-        enviar(i, ["v": Int(velocidad), "d": derrapa ? 1 : 0, "t": vuelta, "m": mejor])
+        enviar(i, ["v": Int(velocidad), "d": derrapa ? 1 : 0, "t": vuelta])
     }
+    /// Se acabó o se pausó la carrera: el tablero vuelve a cero, aunque haya un dato en camino.
+    func descansar() { for i in puestos.indices { enviar(i, ["v": 0, "d": 0, "t": ""]) } }
 
     // MARK: La página
 
@@ -251,7 +267,7 @@ final class Telefono {
         c.receive(minimumIncompleteLength: 16, maximumLength: 2048) { [weak self] d, _, _, _ in
             guard let self, let d else { c.cancel(); return }
             let (tipo, cuerpo) = responder(Peticion.ruta(d) ?? "")
-            let cabeza = "HTTP/1.1 \(tipo == nil ? "404 Not Found" : "200 OK")\r\nContent-Type: \(tipo ?? "text/plain; charset=utf-8")\r\nContent-Length: \(cuerpo.count)\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self' ws:\(fijo.map { " http://\($0)" } ?? ""); frame-ancestors 'none'\r\n\r\n"
+            let cabeza = "HTTP/1.1 \(tipo == nil ? "404 Not Found" : "200 OK")\r\nContent-Type: \(tipo ?? "text/plain; charset=utf-8")\r\nContent-Length: \(cuerpo.count)\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self' ws:\(tipo == nil ? "" : fijo.map { " http://\($0)" } ?? ""); frame-ancestors 'none'\r\n\r\n"
             c.send(content: Data(cabeza.utf8) + cuerpo, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
         }
     }

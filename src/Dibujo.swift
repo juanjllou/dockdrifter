@@ -600,7 +600,6 @@ enum Arte {
         }
     }
 
-    /// `puerta`: 0 cerrada, 1 arriba. `salio`: 0 parqueado, 1 ya se fue. Sin carro = garaje vacío.
     /// Para el teléfono: el carro visto desde arriba y el icono de la pantalla de inicio (180 puntos, sin esquinas transparentes).
     static func ficha(_ c: Carro, nombre: String, color hex: Int) -> Ficha {
         func png(_ g: CGImage) -> Data { NSBitmapImageRep(cgImage: g).representation(using: .png, properties: [:]) ?? Data() }
@@ -614,6 +613,7 @@ enum Arte {
                      }))
     }
 
+    /// `puerta`: 0 cerrada, 1 arriba. `salio`: 0 parqueado, 1 ya se fue. Sin carro = garaje vacío.
     static func garaje(_ c: Carro?, puerta: Double, salio: Double = 0) -> NSImage {
         let g = imagen(128, 128, escala: 2) {
             let marco = caja(6, 6, 116, 116, 27)
