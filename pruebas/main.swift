@@ -252,6 +252,18 @@ comprobar(Reto(mensaje: "hola") == nil && Reto(mensaje: String(reto.codigo.prefi
           && malo("{\"p\":[\(pts)],\"a\":false,\"o\":[[9,1,1,1]],\"t\":900,\"c\":\"x\"}") && malo("{\"p\":[\(pts)],\"a\":false,\"o\":[],\"t\":-5,\"c\":\"x\"}"),
           "un reto dañado o tramposo se rechaza")
 
+// Garaje: favoritos y nombres.
+var g5 = Garaje()
+comprobar(g5.favoritos == ["rayo", "panda", "turbo", "muscle", "super"] && g5.fila(["rayo"]).count == 5, "al empezar se ven los cinco carros de siempre")
+comprobar(!g5.estrella("gt") && g5.favoritos.count == 5 && g5.estrella("super") && g5.estrella("gt") && g5.favoritos.contains("gt") && !g5.favoritos.contains("super"), "caben cinco favoritos y se cambian con la estrella")
+comprobar(g5.fila(["formula", "helados"]).map(\.id).contains("formula") && g5.fila(["formula", "helados"]).count == 7, "el carro en uso siempre se ve")
+g5.bautizar("gt", "  Mi \n carro   de los domingos por la tarde ")
+let gt = Carro.con(id: "gt"), conApodo = g5.nombre(gt)
+g5.bautizar("gt", "   ")
+comprobar(conApodo == "Mi carro de los domi" && g5.nombre(gt) == gt.nombre, "el nombre propio se acorta y vacío vuelve al original")
+comprobar(Garaje(favoritos: ["gt", "gt", "fantasma"], apodos: ["fantasma": "x", "gt": ""]) == Garaje(favoritos: ["gt"]), "un garaje guardado con basura se limpia")
+comprobar(Set(Carro.todos.map(\.id)).count == Carro.todos.count && Set(Carro.todos.map(\.nombre)).count == Carro.todos.count, "cada carro tiene su nombre")
+
 // Teléfono y AirPods.
 comprobar(Mando(telefono: "-0.50,5") == Mando(giro: -0.5, acelerar: true, frenoDeMano: true) && Mando(telefono: "0.00,0") == Mando() && Mando(telefono: "1.00,2") == Mando(giro: 1, frenar: true), "el teléfono manda giro, gas, freno y freno de mano")
 comprobar(["", ",", "0.5", "2,1", "-1.01,1", "nan,1", "inf,1", "0x1,1", "1e0,1", "0.5,8", "0.5,-1", "0.5,11", "0.5,1,1", " 0.5,1", "0.5,1\n", "0.5,١", String(repeating: "0", count: 500) + ",1"].allSatisfy { Mando(telefono: $0) == nil }, "una orden rara del teléfono se rechaza")

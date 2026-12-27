@@ -65,6 +65,11 @@ private struct Traje {
     var toma: Bool                          // toma de aire en el capó
     var motorAtras = false
     var dureza = 0.72                       // 1 = esquinas cuadradas
+    var salidas = false                     // rejillas en el capó
+    var platon = false                      // camioneta: la caja de carga atrás
+    var numero: String?                     // de carreras: número en el techo y franja amarilla a los lados
+    var helado = false                      // cono gigante en el techo
+    var monoplaza = false                   // llantas descubiertas, dos alerones y casco a la vista
 }
 
 private let trajes: [String: Traje] = [
@@ -83,6 +88,27 @@ private let trajes: [String: Traje] = [
     "super": Traje(pintura: 0xFFD400, sombra: 0xA87E00, brillo: 0xFFF3A0,
                    cuerpo: [(-48, 20), (-32, 25), (-10, 21), (12, 20), (28, 22), (43, 15), (52, 5)],
                    cabina: (-12, 22), techo: 0x1A1A1C, capo: nil, rayas: nil, aleron: 1, stopsRedondos: false, toma: false, motorAtras: true),
+    "gt": Traje(pintura: 0x6CCB1F, sombra: 0x2C6A06, brillo: 0xD2FF9A,
+                cuerpo: [(-48, 19), (-36, 25), (-20, 23.5), (0, 19.5), (18, 20), (32, 22.5), (43, 18), (50, 8)],
+                cabina: (-28, 15), techo: 0x17181B, capo: nil, rayas: nil, aleron: 3, stopsRedondos: false, toma: false, motorAtras: true, dureza: 0.8, salidas: true),
+    "cupe": Traje(pintura: 0x5B2BB5, sombra: 0x270A5C, brillo: 0xB79BFF,
+                  cuerpo: [(-49, 18), (-36, 23.5), (-14, 21), (10, 20.5), (28, 22.5), (43, 20), (50, 13)],
+                  cabina: (-30, 9), techo: 0x141518, capo: nil, rayas: nil, aleron: 1, stopsRedondos: false, toma: false, dureza: 0.88, salidas: true),
+    "potro": Traje(pintura: 0x24262B, sombra: 0x08090B, brillo: 0x9AA2B0,
+                   cuerpo: [(-49, 20), (-34, 23.5), (-14, 21), (12, 21), (32, 23), (47, 21), (51, 15)],
+                   cabina: (-33, 1), techo: 0x24262B, capo: nil, rayas: 0xE9EBEF, aleron: 1, stopsRedondos: false, toma: true, dureza: 0.92),
+    "camioneta": Traje(pintura: 0xC9101C, sombra: 0x5E040B, brillo: 0xFF7A7E,
+                       cuerpo: [(-51, 21), (-38, 22), (-10, 22), (16, 22), (34, 22.5), (47, 20), (51, 15)],
+                       cabina: (-10, 18), techo: 0xC9101C, capo: nil, rayas: nil, aleron: 0, stopsRedondos: false, toma: true, dureza: 0.98, platon: true),
+    "copa": Traje(pintura: 0xE3121D, sombra: 0x7A0510, brillo: 0xFF8A80,
+                  cuerpo: [(-49, 20), (-34, 23.5), (-12, 22), (12, 21.5), (30, 23), (45, 18), (51, 9)],
+                  cabina: (-26, 12), techo: 0xE3121D, capo: nil, rayas: nil, aleron: 2, stopsRedondos: true, toma: false, dureza: 0.86, numero: "7"),
+    "helados": Traje(pintura: 0xFF7EB6, sombra: 0xB0356E, brillo: 0xFFD0E4,
+                     cuerpo: [(-49, 21), (-36, 23), (-10, 23), (16, 23), (34, 22), (45, 20), (49, 15)],
+                     cabina: (6, 34), techo: 0xFFF1D6, capo: nil, rayas: nil, aleron: 0, stopsRedondos: false, toma: false, dureza: 0.98, helado: true),
+    "formula": Traje(pintura: 0xE10E17, sombra: 0x74040B, brillo: 0xFF7A70,
+                     cuerpo: [(-44, 7), (-24, 9), (-16, 17), (6, 16), (15, 7), (32, 5.5), (50, 5)],
+                     cabina: (-12, 10), techo: 0xF6F3EA, capo: nil, rayas: nil, aleron: 0, stopsRedondos: false, toma: false, monoplaza: true),
 ]
 
 enum Arte {
@@ -91,6 +117,11 @@ enum Arte {
     private static func carroceria(_ c: Carro) {
         let t = trajes[c.id] ?? trajes["rayo"]!
         let cuerpo = silueta(t.cuerpo, t.dureza)
+
+        if t.monoplaza {
+            monoplaza(t, cuerpo)
+            return
+        }
 
         // Espejos.
         color(t.sombra).setFill()
@@ -108,6 +139,22 @@ enum Arte {
         if let rayas = t.rayas {
             color(rayas).setFill()
             for y in [-7.5, 2.5] { NSRect(x: -52, y: y, width: 104, height: 5).fill() }
+        }
+        if t.numero != nil {
+            // Franja que se abre hacia la cola, a cada lado.
+            color(0xFFC21A).setFill()
+            for s in [-1.0, 1.0] {
+                let f = NSBezierPath()
+                f.move(to: NSPoint(x: 40, y: s * 15.5))
+                f.line(to: NSPoint(x: -50, y: s * 12))
+                f.line(to: NSPoint(x: -50, y: s * 21))
+                f.close()
+                f.fill()
+            }
+        }
+        if t.salidas {
+            color(0x0B0C0F, 0.85).setFill()
+            for s in [-1.0, 1.0] { caja(t.cabina.1 + 8, s * 7 - 2, 12, 4, 2).fill() }
         }
         // Reflejo suave a lo largo.
         NSGradient(colors: [color(t.brillo, 0), color(t.brillo, 0.55), color(t.brillo, 0)])!
@@ -153,6 +200,27 @@ enum Arte {
         destello.lineCapStyle = .round
         destello.stroke()
 
+        if t.platon {
+            // Caja de carga: honda, con canales a lo largo.
+            color(t.sombra).setFill()
+            caja(-46, -18, 34, 36, 2.5).fill()
+            NSGradient(starting: color(0x15161A), ending: color(0x34373F))!.draw(in: caja(-44, -16, 30, 32, 1.5), angle: 0)
+            color(0x000000, 0.45).setFill()
+            for i in 0..<5 { NSRect(x: -43, y: -12.5 + Double(i) * 6, width: 28, height: 1.4).fill() }
+        }
+        if let n = t.numero {
+            let techo = NSPoint(x: (a + b) / 2 - 1.5, y: 0)
+            color(0xFFFFFF).setFill()
+            circulo(techo.x, 0, 9).fill()
+            let s = NSAttributedString(string: n, attributes: [.font: NSFont.systemFont(ofSize: 15, weight: .black), .foregroundColor: color(0x14151A)]), g = NSAffineTransform()
+            NSGraphicsContext.saveGraphicsState()
+            g.translateX(by: techo.x, yBy: 0)
+            g.rotate(byDegrees: -90)
+            g.concat()
+            s.draw(at: NSPoint(x: -s.size().width / 2, y: -s.size().height / 2))
+            NSGraphicsContext.restoreGraphicsState()
+        }
+
         // Luces.
         color(0xFFF6CF).setFill()
         for s in [-1.0, 1.0] {
@@ -173,8 +241,37 @@ enum Arte {
             }
         }
 
+        // Cono de helado acostado sobre la caja, con la punta hacia la cola.
+        if t.helado {
+            let galleta = NSBezierPath()
+            galleta.move(to: NSPoint(x: -37, y: 0))
+            galleta.line(to: NSPoint(x: -13, y: 11))
+            galleta.line(to: NSPoint(x: -13, y: -11))
+            galleta.close()
+            color(0xD99A4E).setFill()
+            galleta.fill()
+            color(0x8A5A24).setStroke()
+            galleta.lineWidth = 1
+            galleta.stroke()
+            for (x, y, r, tinta) in [(-9.0, 6.5, 8.0, 0xFFF6E0), (-9.0, -6.5, 8.0, 0x8FE3C8), (-1.0, 0.0, 9.0, 0xFF4F9A)] {
+                color(tinta).setFill()
+                circulo(x, y, r).fill()
+                color(0xFFFFFF, 0.55).setFill()
+                circulo(x - 2, y + 3, r * 0.25).fill()
+            }
+        }
+
         // Alerón.
-        if t.aleron > 0 {
+        if t.aleron == 3 {
+            // Gigante: más ancho que el carro, con soportes de cuello de cisne.
+            color(0x000000, 0.35).setFill()
+            caja(-45, -24, 13, 48, 2).fill()
+            color(0x0F1013).setFill()
+            for s in [-1.0, 1.0] { caja(-46, s * 11 - 1.5, 16, 3, 1).fill() }
+            NSGradient(starting: color(0x2B2E35), ending: color(0x0F1013))!.draw(in: caja(-51, -25.5, 13, 51, 2), angle: 180)
+            color(t.pintura).setFill()
+            for s in [-1.0, 1.0] { caja(-52, s * 25 - 1.5, 15, 3, 1).fill() }
+        } else if t.aleron > 0 {
             let x = t.aleron == 2 ? -48.0 : -45.0, ancho = t.aleron == 2 ? 9.0 : 5.0
             if t.aleron == 2 {
                 color(0x000000, 0.35).setFill()
@@ -184,6 +281,51 @@ enum Arte {
             }
             NSGradient(starting: color(t.pintura), ending: color(t.sombra))!.draw(in: caja(x, -22, ancho, 44, 2), angle: 180)
         }
+    }
+
+    /// Carro de carreras de un puesto. Las llantas van por fuera, en el mismo sitio de todos.
+    private static func monoplaza(_ t: Traje, _ cuerpo: NSBezierPath) {
+        // Brazos de la suspensión.
+        color(0x1A1A1E).setStroke()
+        for x in [-30.0, 29.0] {
+            for s in [-1.0, 1.0] {
+                for dx in [-6.0, 6.0] {
+                    let brazo = NSBezierPath()
+                    brazo.move(to: NSPoint(x: x + dx, y: s * 4))
+                    brazo.line(to: NSPoint(x: x, y: s * 17))
+                    brazo.lineWidth = 1.6
+                    brazo.stroke()
+                }
+            }
+        }
+        // Alerón delantero.
+        color(0x141418).setFill()
+        caja(42, -23, 8, 46, 2).fill()
+        color(t.pintura).setFill()
+        for s in [-1.0, 1.0] { caja(40, s * 22 - 2, 10, 4, 1.5).fill() }
+
+        NSGradient(colors: [color(t.sombra), color(t.pintura), color(t.pintura), color(t.sombra)],
+                   atLocations: [0, 0.2, 0.8, 1], colorSpace: .sRGB)!.draw(in: cuerpo, angle: 90)
+        color(t.sombra).setStroke()
+        cuerpo.lineWidth = 1.2
+        cuerpo.stroke()
+        // Franja blanca de la nariz y entradas de aire a los lados.
+        color(t.techo).setFill()
+        caja(14, -1.5, 34, 3, 1.5).fill()
+        color(0x0B0C0F).setFill()
+        for s in [-1.0, 1.0] { caja(2, s * 11.5 - 2.5, 5, 5, 2).fill() }
+        // Puesto del piloto y casco.
+        caja(t.cabina.0, -6.5, t.cabina.1 - t.cabina.0, 13, 6).fill()
+        color(t.techo).setFill()
+        circulo(-2, 0, 5).fill()
+        color(0x16233A).setFill()
+        caja(0, -3.5, 3, 7, 1.5).fill()
+        // Alerón trasero.
+        color(0x000000, 0.35).setFill()
+        caja(-44, -20, 9, 40, 2).fill()
+        NSGradient(starting: color(t.pintura), ending: color(t.sombra))!.draw(in: caja(-49, -21, 9, 42, 2), angle: 180)
+        color(t.techo).setFill()
+        NSRect(x: -45.5, y: -19, width: 2, height: 38).fill()
     }
 
     static func llanta() -> CGImage {
@@ -397,6 +539,22 @@ enum Arte {
         NSBezierPath(ovalIn: NSRect(x: -33, y: -4, width: 66, height: 8)).fill()
         color(0x0C0C0E).setFill()
         for s in [-1.0, 1.0] { caja(s * 24 - 6, 0, 12, 13, 3).fill() }
+        if t.monoplaza {
+            // De frente: llantas grandes, alerón bajo, nariz angosta y el casco arriba.
+            for s in [-1.0, 1.0] { caja(s * 27 - 8, 0, 16, 26, 5).fill() }
+            color(t.sombra).setFill()
+            caja(-22, 13, 44, 3, 1).fill()
+            NSGradient(starting: color(t.sombra), ending: color(t.pintura))!.draw(in: caja(-11, 8, 22, 22, 8), angle: 90)
+            color(t.techo).setFill()
+            circulo(0, 34, 7).fill()
+            color(0x16233A).setFill()
+            caja(-5, 32, 10, 4, 2).fill()
+            color(t.pintura).setFill()
+            caja(-31, 3, 62, 5, 2).fill()
+            color(0xFFF6CF).blended(withFraction: 1 - luces, of: color(0x7C8088))!.setFill()
+            caja(-4, 16, 8, 5, 2).fill()
+            return
+        }
         // Cabina.
         let cabina = NSBezierPath()
         cabina.move(to: NSPoint(x: -25, y: 24)); cabina.line(to: NSPoint(x: -17, y: 40))
@@ -407,6 +565,17 @@ enum Arte {
         color(t.pintura).setStroke()
         cabina.stroke()
         NSGradient(starting: color(0x0A1220), ending: color(0x3A5578))!.draw(in: cabina, angle: 70)
+        if t.helado {
+            let galleta = NSBezierPath()
+            galleta.move(to: NSPoint(x: 0, y: 39))
+            galleta.line(to: NSPoint(x: -7, y: 50))
+            galleta.line(to: NSPoint(x: 7, y: 50))
+            galleta.close()
+            color(0xD99A4E).setFill()
+            galleta.fill()
+            color(0xFF4F9A).setFill()
+            circulo(0, 53, 8).fill()
+        }
         // Trompa y bómper.
         NSGradient(starting: color(t.sombra), ending: color(t.pintura))!.draw(in: caja(-32, 5, 64, 22, 7), angle: 90)
         if let capo = t.capo { color(capo).setFill(); caja(-20, 19, 40, 8, 3).fill() }

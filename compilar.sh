@@ -13,7 +13,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 probar() {
-  xcrun swiftc -O src/Juego.swift src/Tiempos.swift src/Control.swift pruebas/main.swift -o "$tmp/pruebas"
+  xcrun swiftc -O src/Juego.swift src/Tiempos.swift src/Control.swift src/Garaje.swift pruebas/main.swift -o "$tmp/pruebas"
   "$tmp/pruebas"
 }
 if [ "$MODO" = pruebas ]; then probar; exit; fi

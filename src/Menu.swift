@@ -8,6 +8,8 @@ final class Seleccion: ObservableObject {
     @Published var pista: Pista.Tipo { didSet { aviso = ""; caja.set(pista.rawValue, forKey: "pista") } }
     @Published var dos: Bool { didSet { caja.set(dos, forKey: "dos"); if !dos { eligiendo = 0 } } }
     @Published var nivel: Nivel { didSet { caja.set(nivel.rawValue, forKey: "nivel") } }
+    @Published var garaje: Garaje { didSet { caja.set(garaje.favoritos, forKey: "favoritos"); caja.set(garaje.apodos, forKey: "apodos") } }
+    @Published var verGaraje = false
     @Published var eligiendo = 0
     @Published var aviso = ""
     /// Siempre empieza en teclado: el teléfono y los AirPods se prenden solo cuando alguien los escoge.
@@ -19,6 +21,7 @@ final class Seleccion: ObservableObject {
 
     init() {
         let c = caja.stringArray(forKey: "carros") ?? []
+        garaje = Garaje(favoritos: caja.stringArray(forKey: "favoritos"), apodos: caja.dictionary(forKey: "apodos") as? [String: String] ?? [:])
         carros = c.count == 2 ? c : ["rayo", "muscle"]
         pista = Pista.Tipo(rawValue: caja.string(forKey: "pista") ?? "") ?? .libre
         dos = caja.bool(forKey: "dos")
@@ -116,6 +119,7 @@ struct Menu: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("Escoge tu carro").font(.title2.bold())
+                Button("Abrir el garaje (\(Carro.todos.count) carros)…") { s.verGaraje = true }
                 Spacer()
                 Picker("", selection: $s.dos) {
                     Text("1 jugador").tag(false)
@@ -129,11 +133,11 @@ struct Menu: View {
                 }.pickerStyle(.segmented).labelsHidden()
             }
             HStack(spacing: 9) {
-                ForEach(Carro.todos, id: \.id) { c in
+                ForEach(s.garaje.fila(s.dos ? s.carros : [s.carros[0]]), id: \.id) { c in
                     tarjeta(s.carros[s.eligiendo] == c.id, marca(c.id), { s.carros[s.eligiendo] = c.id }) {
                         VStack(spacing: 3) {
                             Image(nsImage: Arte.retrato(c)).resizable().scaledToFit().frame(height: 62)
-                            Text(c.nombre).font(.callout.bold()).lineLimit(1)
+                            Text(s.garaje.nombre(c)).font(.callout.bold()).lineLimit(1).minimumScaleFactor(0.7)
                             Text(c.estilo).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                         }
                     }
@@ -175,5 +179,62 @@ struct Menu: View {
         }
         .padding(22)
         .frame(width: 860)
+        .sheet(isPresented: $s.verGaraje) { TodosLosCarros(s: s) }
+    }
+}
+
+/// El garaje completo: escoger, marcar favoritos y ponerles nombre.
+struct TodosLosCarros: View {
+    @ObservedObject var s: Seleccion
+    @State private var aviso = ""
+    @State private var bautizando: String?
+    @State private var nombre = ""
+
+    private func carro(_ c: Carro) -> some View {
+        let favorito = s.garaje.favoritos.contains(c.id), activo = s.carros[s.eligiendo] == c.id
+        return VStack(spacing: 4) {
+            Button { s.carros[s.eligiendo] = c.id; s.verGaraje = false } label: {
+                VStack(spacing: 4) {
+                    Image(nsImage: Arte.retrato(c)).resizable().scaledToFit().frame(height: 84)
+                    Text(s.garaje.nombre(c)).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(c.estilo).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }.frame(maxWidth: .infinity).contentShape(Rectangle())
+            }.buttonStyle(.plain).help("Manejar este carro")
+        }
+        .padding(10)
+        .background(activo ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(activo ? Color.accentColor : .clear, lineWidth: 2))
+        .overlay(alignment: .topTrailing) {
+            Button { aviso = s.garaje.estrella(c.id) ? "" : "Ya tienes \(Garaje.cupo) favoritos. Quítale la estrella a uno para poner otro." } label: {
+                Image(systemName: favorito ? "star.fill" : "star").font(.system(size: 16)).foregroundStyle(favorito ? .yellow : .secondary).padding(9).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(favorito ? "Quitar de favoritos" : "Poner en favoritos").accessibilityLabel(favorito ? "Quitar de favoritos" : "Poner en favoritos")
+        }
+        .overlay(alignment: .topLeading) {
+            Button { nombre = s.garaje.nombre(c); bautizando = c.id } label: {
+                Image(systemName: "pencil").font(.system(size: 14)).foregroundStyle(.secondary).padding(9).contentShape(Rectangle())
+            }.buttonStyle(.plain).help("Cambiarle el nombre").accessibilityLabel("Cambiarle el nombre")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Tu garaje").font(.title.bold())
+                Text("Toca un carro para manejarlo. Los de estrella salen en la pantalla principal.").foregroundStyle(.secondary)
+                Spacer()
+                Button("Listo") { s.verGaraje = false }.keyboardShortcut(.defaultAction)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                ForEach(Carro.todos, id: \.id) { carro($0) }
+            }
+            Text(aviso.isEmpty ? " " : aviso).foregroundStyle(.orange)
+        }
+        .padding(22)
+        .frame(width: 820)
+        .alert("Nombre del carro", isPresented: Binding(get: { bautizando != nil }, set: { if !$0 { bautizando = nil } })) {
+            TextField("Nombre", text: $nombre)
+            Button("Guardar") { if let id = bautizando { s.garaje.bautizar(id, nombre) } }
+            Button("Cancelar", role: .cancel) {}
+        } message: { Text("Solo cambia en este Mac. Déjalo vacío para volver al original.") }
     }
 }
