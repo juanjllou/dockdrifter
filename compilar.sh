@@ -29,6 +29,7 @@ echo "Pruebas bien: $(grep -c '^ok' "$tmp/pruebas.txt")"
 
 # Se arma y se firma fuera del proyecto: en Documentos, iCloud agrega etiquetas que codesign rechaza.
 cp Info.plist "$app/Contents/Info.plist"
+"$app/Contents/MacOS/DockDrifter" --revisar-menu > "$tmp/menu.txt" 2>&1 || { cat "$tmp/menu.txt"; echo "El menú no se ve completo: no se instaló nada."; exit 1; }
 "$app/Contents/MacOS/DockDrifter" --icono "$tmp/Garaje.iconset"
 iconutil -c icns "$tmp/Garaje.iconset" -o "$app/Contents/Resources/Garaje.icns"
 xattr -cr "$app"

@@ -89,6 +89,13 @@ enum Peticion {
         guard n.count == 4, n.allSatisfy({ (0...255).contains($0) }) else { return false }
         return n[0] == 10 || (n[0] == 172 && (16...31).contains(n[1])) || (n[0] == 192 && n[1] == 168)
     }
+    /// Qué jugador entra con esa clave. Las de puestos sin usar no sirven.
+    static func jugador(_ clave: String, _ claves: [String], activos: Int) -> Int? { claves.prefix(activos).firstIndex(of: clave) }
+    /// `clave` o `clave/archivo`; lo demás no existe.
+    static func partes(_ ruta: String) -> (clave: String, archivo: String)? {
+        let p = ruta.prefix { $0 != "?" }.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        return p.count > 2 || p.isEmpty ? nil : (p[0], p.count == 2 ? p[1] : "")
+    }
     static func esClave(_ s: String) -> Bool { s.utf8.count == 32 && s.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) } }
     /// 128 bits al azar: uno por jugador.
     static func clave() -> String {

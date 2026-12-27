@@ -306,10 +306,22 @@ for i in 0..<4 { cuatro.autos[i].piloto = false; cuatro.autos[i].mando = Mando(g
 var juntos = Double.infinity
 for _ in 0..<900 { cuatro.avanzar(1.0 / 60); for i in 0..<4 { for k in (i + 1)..<4 where !cuatro.autos[i].saliendo { juntos = min(juntos, cuatro.autos[i].punto.distancia(cuatro.autos[k].punto)) } } }
 comprobar(juntos > 30 && juntos < 60, "los cuatro se chocan y ninguno se mete en otro (\(Int(juntos)))")
-var quieta = cuatro
-for i in 0..<4 { quieta.autos[i].mando = Mando() }
-for _ in 0..<600 { quieta.avanzar(1.0 / 60) }
-comprobar(quieta.parqueado(en: quieta.autos[0].punto) && !quieta.parqueado(en: quieta.autos[0].punto.distancia(quieta.autos[3].punto) > 60 ? quieta.autos[3].punto : Punto(x: -900, y: -900)), "con cuatro, solo el primer jugador acaba la carrera al parquear")
+// Cada uno se detiene en su carril, bien lejos de los demás.
+func enFila(_ n: Int) -> Juego {
+    var j = Juego(carros: ["rayo", "gt", "copa", "potro"].prefix(n).map(Carro.con(id:)), pista: mesa, salida: Punto(x: 720, y: 30))
+    for i in 0..<n { j.autos[i] = Auto(carro: j.autos[i].carro, salida: Punto(x: 200 + Double(i) * 300, y: 200), rumbo: .pi / 2); j.autos[i].piloto = false }
+    for _ in 0..<600 { j.avanzar(1.0 / 60) }
+    comprobar((1..<n).allSatisfy { j.autos[$0].punto.distancia(j.autos[$0 - 1].punto) > 200 }, "\(n) carros quietos y separados")
+    return j
+}
+let quieta = enFila(4), pareja = enFila(2)
+comprobar(quieta.parqueado(en: quieta.autos[0].punto) && (1..<4).allSatisfy { !quieta.parqueado(en: quieta.autos[$0].punto) }, "con cuatro, solo el primer jugador acaba la carrera al parquear")
+comprobar((0..<2).allSatisfy { pareja.parqueado(en: pareja.autos[$0].punto) }, "con dos, cualquiera puede parquear, como siempre")
+let llaves = (0..<4).map { _ in Peticion.clave() }
+comprobar((0..<4).allSatisfy { Peticion.jugador(llaves[$0], llaves, activos: 4) == $0 }, "cada código maneja su propio carro")
+comprobar(Peticion.jugador(llaves[2], llaves, activos: 2) == nil && Peticion.jugador(Peticion.clave(), llaves, activos: 4) == nil && Peticion.jugador("", llaves, activos: 4) == nil,
+          "un puesto sin usar, un código cambiado o vacío no entran")
+comprobar(Peticion.partes("k").map { $0.clave + "|" + $0.archivo } == "k|" && Peticion.partes("k/carro.png?3").map { $0.clave + "|" + $0.archivo } == "k|carro.png" && Peticion.partes("k/../x") == nil, "la ruta se parte en clave y archivo, nada más")
 let esquina = Juego(carros: ["rayo", "gt", "copa", "potro"].map(Carro.con(id:)), pista: mesa, salida: Punto(x: 25, y: 40), rumbo: 0)
 comprobar(esquina.autos.allSatisfy { $0.y > 20 && $0.y < 880 && $0.x == 25 }, "con el Dock a un lado, los cuatro salen dentro de la pantalla")
 comprobar(Peticion.esClave(Peticion.clave()) && ["", "abc", String(repeating: "g", count: 32), String(repeating: "A", count: 32), String(repeating: "0", count: 33)].allSatisfy { !Peticion.esClave($0) }, "una clave guardada con basura no se usa")

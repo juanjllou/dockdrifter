@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Lo que se escoge antes de arrancar. Se recuerda para la próxima vez.
 final class Seleccion: ObservableObject {
-    private let caja = UserDefaults.standard
+    private let caja: UserDefaults
     @Published var carros: [String] { didSet { caja.set(carros, forKey: "carros") } }
     @Published var pista: Pista.Tipo { didSet { aviso = ""; caja.set(pista.rawValue, forKey: "pista") } }
     @Published var jugadores: Int {
@@ -31,7 +31,8 @@ final class Seleccion: ObservableObject {
     var alCambiarControl: ((Control) -> Void)?, alCambiarJugadores: (() -> Void)?, renovarCodigos: (() -> Void)?
     @Published var version = 0          // sube al volver del editor, para redibujar las muestras
 
-    init() {
+    init(caja: UserDefaults = .standard) {
+        self.caja = caja
         let c = caja.stringArray(forKey: "carros") ?? []
         garaje = Garaje(favoritos: caja.stringArray(forKey: "favoritos"), apodos: caja.dictionary(forKey: "apodos") as? [String: String] ?? [:])
         carros = Array(c.prefix(4)) + ["rayo", "muscle", "gt", "camioneta"].dropFirst(c.count)
@@ -64,6 +65,18 @@ struct VistaTimon: View {
             .foregroundStyle(t.giro == nil ? Color.secondary.opacity(0.5) : a ? .orange : .accentColor)
             .rotationEffect(.radians(t.giro ?? 0))
             .accessibilityLabel(t.giro == nil ? "No se ven las manos" : a ? "Derrapando" : "Se ven las dos manos")
+    }
+}
+
+/// Mide lo que mide su contenido, hasta un tope. Sin esto la ventana se encoge al mínimo, porque lo que se desliza puede medir cero.
+private struct Tope: Layout {
+    var alto: Double
+    func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let t = subviews[0].sizeThatFits(ProposedViewSize(width: p.width, height: nil))
+        return CGSize(width: t.width, height: min(t.height, alto))
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: b.origin, proposal: ProposedViewSize(b.size))
     }
 }
 
@@ -226,9 +239,11 @@ struct Menu: View {
     var body: some View {
         VStack(spacing: 14) {
             // En una pantalla pequeña las opciones se deslizan y Arrancar queda siempre a la vista.
-            ViewThatFits(in: .vertical) {
-                opciones
-                ScrollView { opciones }
+            Tope(alto: alto - 70) {
+                ViewThatFits(in: .vertical) {
+                    opciones
+                    ScrollView { opciones }
+                }
             }
             HStack {
                 Text(s.aviso).foregroundStyle(.orange)
@@ -240,7 +255,6 @@ struct Menu: View {
         }
         .padding(.bottom, 22)
         .frame(width: 860)
-        .frame(maxHeight: alto)
         .sheet(isPresented: $s.verGaraje) { TodosLosCarros(s: s) }
     }
 }
@@ -298,5 +312,30 @@ struct TodosLosCarros: View {
             Button("Guardar") { if let id = bautizando { s.garaje.bautizar(id, nombre) } }
             Button("Cancelar", role: .cancel) {}
         } message: { Text("Solo cambia en este Mac. Déjalo vacío para volver al original.") }
+    }
+}
+
+extension Menu {
+    /// Arma la ventana igual que la app y revisa que no se encoja ni se salga de la pantalla.
+    static func seVeCompleto() -> Bool {
+        [820.0, 560.0].allSatisfy { alto in
+            let s = Seleccion(caja: UserDefaults(suiteName: "co.myzima.dockdrifter.revision")!)
+            (s.jugadores, s.control) = (1, .teclado)
+            let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.contentViewController = NSHostingController(rootView: Menu(alto: alto, s: s, pistaDe: { Pista($0, ancho: 1040, alto: 700) }, arrancar: {}, editar: { _ in }, compartir: { _ in }, pegarReto: {}))
+            func mide(_ minimo: Double) -> Bool {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+                let h = w.contentView?.frame.height ?? 0, bien = h >= min(minimo, alto - 10) && h <= alto
+                print(bien ? "ok" : "FALLA", "menú de \(s.jugadores) con \(s.control.nombre): \(Int(h)) de \(Int(alto))")
+                return bien
+            }
+            let teclado = mide(480)
+            (s.control, s.enlaces, s.conectados) = (.telefono, ["http://a/b"], [false])
+            let telefono = mide(620)
+            (s.jugadores, s.enlaces) = (4, (0..<4).map { "http://a/\($0)" })
+            let cuatro = mide(680)
+            return teclado && telefono && cuatro
+        }
     }
 }

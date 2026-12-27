@@ -25,7 +25,7 @@ final class Telefono {
     private var paginas: NWListener?, timon: NWListener?
     private var visitas: [ObjectIdentifier: NWConnection] = [:]
     private var entrando: [ObjectIdentifier: NWConnection] = [:]      // timones que aún no dicen su clave
-    private var red: NWPathMonitor?, ip: String?, puertoLibre = false
+    private var red: NWPathMonitor?, ip: String?, puertoLibre = false, intentos = 0
     private let caja: UserDefaults
 
     private(set) var enlaces: [String] = []
@@ -60,7 +60,7 @@ final class Telefono {
     func renovar() {
         for i in puestos.indices { soltar(i); puestos[i].clave = Peticion.clave() }
         guardarClaves()
-        if red != nil { cerrar(); abrir() }
+        if red != nil { cerrar(); deNuevo() }
     }
 
     func prender() {
@@ -71,11 +71,10 @@ final class Telefono {
             // Un corte corto que vuelve con la misma dirección no cambia nada: el teléfono se reconecta solo.
             guard let self, let r, r === self.red, let d = Telefono.direccion(), d != self.ip || self.paginas == nil else { return }
             self.cerrar()
-            self.abrir()
+            self.deNuevo()
         }
         red = r
-        puertoLibre = false
-        abrir()
+        deNuevo()
         r.start(queue: .main)
     }
 
@@ -86,6 +85,9 @@ final class Telefono {
         if !(20_000..<30_000).contains(p) { p = Int.random(in: 20_000..<30_000); caja.set(p, forKey: "telefono.puerto") }
         return NWEndpoint.Port(rawValue: UInt16(p))!
     }
+
+    /// Cada apertura vuelve a probar primero el puerto de siempre, que es el que conocen los iconos guardados.
+    private func deNuevo() { (puertoLibre, intentos) = (false, 0); abrir() }
 
     private func abrir() {
         ip = Telefono.direccion()
@@ -114,10 +116,13 @@ final class Telefono {
         p.stateUpdateHandler = { [weak self, weak p] e in
             guard let self, let p, p === self.paginas else { return }
             if case .failed = e {
-                guard !self.puertoLibre else { self.fallo(); return }
-                self.puertoLibre = true
+                guard case .failed(.posix(.EADDRINUSE)) = e, !self.puertoLibre else { self.fallo(); return }
+                // Puede ser el cierre anterior que aún no termina: se insiste antes de usar uno prestado.
+                self.intentos += 1
+                self.puertoLibre = self.intentos > 3
                 self.cerrar()
-                self.abrir()
+                let red = self.red
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in if let self, self.red === red, red != nil, self.paginas == nil { self.abrir() } }
             }
             if case .ready = e { self.armarEnlaces(); self.avisar() }
         }
@@ -148,7 +153,7 @@ final class Telefono {
         (puestos[i].mano, puestos[i].ultimo, puestos[i].enviando) = (nil, Mando(), false)
         c?.cancel()
     }
-    private func puesto(_ clave: String) -> Int? { puestos.prefix(activos).firstIndex { $0.clave == clave } }
+    private func puesto(_ clave: String) -> Int? { Peticion.jugador(clave, puestos.map(\.clave), activos: activos) }
 
     private func fallo() { cerrar(); alCambiar?("No se pudo abrir el control. Escoge Teclado y luego Teléfono otra vez.") }
     private func avisar() {
@@ -252,21 +257,20 @@ final class Telefono {
     }
 
     private func responder(_ ruta: String) -> (String?, Data) {
-        let p = ruta.prefix { $0 != "?" }.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        guard p.count <= 2, let i = p.first.flatMap(puesto), let n = timon?.port?.rawValue, let f = ficha?(i) else {
+        guard let p = Peticion.partes(ruta), let i = puesto(p.clave), let n = timon?.port?.rawValue, let f = ficha?(i) else {
             return (nil, Data("No está aquí. Escanea otra vez el código del juego.".utf8))
         }
-        switch p.count == 2 ? p[1] : "" {
+        switch p.archivo {
         case "":
             var h = Telefono.pagina
-            for (a, b) in [("PUERTO", "\(n)"), ("CLAVE", p[0]), ("FIJO", fijo ?? ""), ("COLOR", f.color), ("JUGADOR", "\(i + 1)")] { h = h.replacingOccurrences(of: "{{\(a)}}", with: b) }
+            for (a, b) in [("PUERTO", "\(n)"), ("CLAVE", p.clave), ("FIJO", fijo ?? ""), ("COLOR", f.color), ("JUGADOR", "\(i + 1)")] { h = h.replacingOccurrences(of: "{{\(a)}}", with: b) }
             return ("text/html; charset=utf-8", Data(h.utf8))
         case "icono.png": return ("image/png", f.icono)
         case "carro.png": return ("image/png", f.carro)
         case "aqui": return ("text/plain; charset=utf-8", Data("si".utf8))
         case "app.json":
-            let m: [String: Any] = ["name": "DockDrifter", "short_name": activos > 1 ? "Drifter J\(i + 1)" : "DockDrifter", "start_url": "/\(p[0])", "scope": "/\(p[0])", "display": "fullscreen", "orientation": "landscape",
-                                    "background_color": "#0b0c10", "theme_color": "#0b0c10", "icons": [["src": "/\(p[0])/icono.png", "sizes": "180x180", "type": "image/png"]]]
+            let m: [String: Any] = ["name": "DockDrifter", "short_name": activos > 1 ? "Drifter J\(i + 1)" : "DockDrifter", "start_url": "/\(p.clave)", "scope": "/\(p.clave)", "display": "fullscreen", "orientation": "landscape",
+                                    "background_color": "#0b0c10", "theme_color": "#0b0c10", "icons": [["src": "/\(p.clave)/icono.png", "sizes": "180x180", "type": "image/png"]]]
             return ("application/manifest+json", (try? JSONSerialization.data(withJSONObject: m)) ?? Data())
         default: return (nil, Data())
         }

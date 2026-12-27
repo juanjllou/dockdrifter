@@ -387,6 +387,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 
+// Mide la ventana real del menú, como la ve la gente: 0 si está completa con todas las opciones y en una pantalla pequeña.
+if CommandLine.arguments.contains("--revisar-menu") {
+    NSApplication.shared.setActivationPolicy(.prohibited)
+    exit(Menu.seVeCompleto() ? 0 : 1)
+}
+
 if let i = CommandLine.arguments.firstIndex(of: "--icono"), CommandLine.arguments.count > i + 1 {
     Arte.escribirIcono(en: CommandLine.arguments[i + 1])
     exit(0)
