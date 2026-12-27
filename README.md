@@ -10,7 +10,7 @@ Un garaje en el Dock de tu Mac. Lo tocas, se abre la puerta y sale un carrito qu
 - **Toda la pantalla** es la pista, o corres en un óvalo, un ocho o una montaña.
 - **Dibuja tu propia pista** con el mouse y ponle conos, llantas, barreras y turbos.
 - **Tres niveles:** Fácil derrapa solo; en Medio sueltas la cola tú; en Pro hay que contravolantear, o trompo.
-- **Con teclado, teléfono o AirPods:** el teléfono se vuelve el timón, o inclinas la cabeza para girar.
+- **Con teclado, teléfono o las manos:** el teléfono se vuelve el timón, o agarras cualquier cosa como un volante frente a la cámara.
 - **Dos jugadores**, tiempos por vuelta y retos para mandarle a un amigo.
 - **¿Quieres otro carro?** Pídeselo a Claude con tus palabras.
 
@@ -57,9 +57,9 @@ Al abrir, el carro maneja solo hasta que tocas una tecla. No hay paredes: si sal
 
 **Con el teléfono:** Esc › Manejar con › Teléfono. Escanea el código con la cámara y el navegador del teléfono se vuelve el timón: arrastra para girar, y gas, freno y derrape con el otro dedo. No se instala nada. El teléfono y el Mac deben estar en el mismo Wi-Fi.
 
-**Con los AirPods:** Esc › Manejar con › AirPods. Inclina la cabeza hacia un lado para girar; el carro acelera solo, y Espacio es el freno de mano. R vuelve a centrar. Funciona con AirPods Pro, Max o de 3.ª generación en adelante, conectados a este Mac.
+**Con el volante de aire:** Esc › Manejar con › Volante de aire. Agarra algo con las dos manos frente a la cámara (el estuche de los AirPods, un plato, un cuaderno, o nada) y gíralo como un timón. El carro acelera solo; gira a fondo para derrapar y suelta para frenar. Funciona mejor con buena luz y las dos manos a la vista.
 
-**Dos jugadores:** J1 flechas y Shift derecho; J2 WASD y Shift izquierdo, el teléfono o los AirPods.
+**Dos jugadores:** J1 flechas y Shift derecho; J2 WASD y Shift izquierdo, el teléfono o el volante de aire.
 
 **Tu pista:** Esc › "Dibuja la tuya". Se dibuja con el mouse y se cierra sola al soltar. Los conos salen volando, las llantas y las barreras frenan. Un clic sobre algo puesto lo gira.
 
@@ -79,7 +79,7 @@ Abre Claude Code en la carpeta `~/DockDrifter` y dile, por ejemplo: "agrega un c
 | No ves el garaje | Ábrelo desde Spotlight: ⌘Espacio, escribe DockDrifter |
 | El Dock está oculto | El carro sale igual, desde ese lado de la pantalla |
 | El teléfono no abre la página | Revisa que los dos estén en el mismo Wi-Fi. Las redes de oficina, colegio o invitados suelen bloquearlo: conecta el Mac a la zona Wi-Fi del teléfono. Si el Mac pregunta por conexiones entrantes, acepta |
-| Los AirPods no responden | Conéctalos a este Mac y póntelos. Si negaste el permiso: Ajustes del Sistema › Privacidad y seguridad › Movimiento y actividad física |
+| El volante de aire no responde | Sube las manos hasta que la cámara vea las dos, con buena luz. En Esc hay un timón que se prende cuando las ve. Si negaste el permiso: Ajustes del Sistema › Privacidad y seguridad › Cámara |
 | Las teclas no hacen nada | El juego perdió el foco: toca el garaje o la pantalla |
 
 ## Seguridad y privacidad
@@ -87,7 +87,7 @@ Abre Claude Code en la carpeta `~/DockDrifter` y dile, por ejemplo: "agrega un c
 No se conecta a internet y no tiene cuentas, publicidad ni estadísticas. Solo guarda en tu Mac tus tiempos, tu pista, tus favoritos y lo último que escogiste.
 
 - **Teléfono:** solo mientras escoges "Teléfono", el juego abre una página en tu red privada, protegida por una clave nueva cada vez que va dentro del código QR. No compartas ese código. La conexión no va cifrada: alguien que ya esté espiando tu misma red podría, como mucho, mover el carrito.
-- **AirPods:** macOS te pide permiso de movimiento. Se usa solo para girar el carro; no se guarda ni sale del Mac.
+- **Volante de aire:** macOS te pide permiso de cámara, solo si lo escoges. Cada imagen se mira en la memoria de tu Mac para encontrar las manos: no se muestra, no se guarda y no sale. La cámara se apaga cuando cambias de app o de control.
 
  Si lo instalas o lo cambias con Claude Code, lo que escribas y lo que Claude lea lo procesa Anthropic según [sus condiciones de privacidad](https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training).
 
@@ -101,11 +101,11 @@ Ciérralo con ⌘Q y borra `DockDrifter` de la carpeta Aplicaciones de tu usuari
 
 ## Código
 
-Swift, sin librerías. `src/Juego.swift` es la física y las pistas; `src/Dibujo.swift`, todo el arte, hecho con formas propias; `src/Escena.swift`, la ventana transparente; `src/Editor.swift` y `src/Menu.swift`, dibujar la pista y escoger. `src/Garaje.swift`, los favoritos y los nombres; `src/Control.swift`, `src/Telefono.swift` y `src/Cabeza.swift`, el teléfono y los AirPods. Las pruebas están en `pruebas/`.
+Swift, sin librerías. `src/Juego.swift` es la física y las pistas; `src/Dibujo.swift`, todo el arte, hecho con formas propias; `src/Escena.swift`, la ventana transparente; `src/Editor.swift` y `src/Menu.swift`, dibujar la pista y escoger. `src/Garaje.swift`, los favoritos y los nombres; `src/Control.swift`, `src/Telefono.swift` y `src/Volante.swift`, el teléfono y el volante de aire. Las pruebas están en `pruebas/`.
 
 ## English
 
-A garage in your Mac's Dock. Click it, the door opens and a little car drifts over everything you have open. Twelve cars, three driving levels, tracks you draw with the mouse, cones, two players, lap times. Drive with the keyboard, with your phone (scan a QR code, nothing to install) or by tilting your head with AirPods. Free and open source. It never connects to the internet.
+A garage in your Mac's Dock. Click it, the door opens and a little car drifts over everything you have open. Twelve cars, three driving levels, tracks you draw with the mouse, cones, two players, lap times. Drive with the keyboard, with your phone (scan a QR code, nothing to install) or by turning anything you hold like a steering wheel in front of the camera. Free and open source. It never connects to the internet.
 
 **Install with Claude Code:** paste `https://github.com/juanjllou/dockdrifter` and say yes. **By hand** (macOS 14+, Apple's command line tools): run the three commands under "Instalar a mano". The game's menus are in Spanish; ask Claude Code to translate them, or to add the car you want.
 

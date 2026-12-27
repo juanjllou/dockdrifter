@@ -2,8 +2,8 @@ import Foundation
 
 /// Con qué se maneja, además del teclado.
 enum Control: String, CaseIterable {
-    case teclado, telefono, cabeza
-    var nombre: String { ["teclado": "Teclado", "telefono": "Teléfono", "cabeza": "AirPods"][rawValue]! }
+    case teclado, telefono, manos
+    var nombre: String { ["teclado": "Teclado", "telefono": "Teléfono", "manos": "Volante de aire"][rawValue]! }
 }
 
 extension Mando {
@@ -17,11 +17,20 @@ extension Mando {
         self.init(giro: g, acelerar: b & 1 != 0, frenar: b & 2 != 0, frenoDeMano: b & 4 != 0)
     }
 
-    /// La cabeza da la dirección y el carro acelera solo. `inclinada`: radianes hacia la derecha desde la posición cómoda.
-    init(cabeza inclinada: Double) {
-        let quieta = 0.07, tope = 0.38      // 4 grados no hacen nada; con 22 el timón va a fondo
-        let g = min(max((abs(inclinada) - quieta) / (tope - quieta), 0), 1)
-        self.init(giro: inclinada > 0 ? -g : g, acelerar: true)
+    /// Las manos dan la dirección y el carro acelera solo; girar a fondo tira el freno de mano. `volante`: radianes hacia la derecha.
+    init(volante: Double) {
+        let quieto = 0.09, tope = 0.6, derrape = 0.75      // 5 grados no hacen nada, con 34 dobla del todo y con 43 derrapa
+        let g = min(max((abs(volante) - quieto) / (tope - quieto), 0), 1)
+        self.init(giro: volante > 0 ? -g : g, acelerar: true, frenoDeMano: abs(volante) > derrape)
+    }
+
+    /// El ángulo entre las dos manos, vistas de frente y sin espejo: la mano derecha sale a la izquierda de la imagen.
+    /// Con las manos casi juntas no hay ángulo que valga.
+    static func inclinacion(_ a: (Double, Double), _ b: (Double, Double)) -> Double? {
+        let (derecha, izquierda) = a.0 < b.0 ? (a, b) : (b, a)
+        let ancho = izquierda.0 - derecha.0, alto = izquierda.1 - derecha.1
+        guard (ancho * ancho + alto * alto).squareRoot() > 0.08 else { return nil }
+        return atan2(alto, ancho)
     }
 
     /// Dos controles para el mismo carro: el teclado sigue sirviendo.
@@ -29,6 +38,36 @@ extension Mando {
         let freno = frenar || o.frenar
         return Mando(giro: min(max(giro + o.giro, -1), 1), acelerar: (acelerar || o.acelerar) && !freno, frenar: freno, frenoDeMano: frenoDeMano || o.frenoDeMano)
     }
+}
+
+/// Saca el giro del volante de lo que ve la cámara. Con un objeto pequeño los dedos se tapan y a ratos se pierde una mano:
+/// ahí sirven las muñecas o, como las dos manos agarran lo mismo, cuánto rotó la única que se ve.
+struct LectorDeManos {
+    struct Mano: Equatable {
+        var derecha: Bool?, x: Double, y: Double
+        var rumbo: Double       // hacia dónde apunta, de la muñeca a los nudillos
+    }
+    private var base: [Bool: Double] = [:]      // rumbo de cada mano con el volante derecho
+    private var antes: Double?
+
+    mutating func leer(_ manos: [Mano], munecas: [(Double, Double)]) -> Double? {
+        var g: Double?
+        if manos.count == 2 { g = Mando.inclinacion((manos[0].x, manos[0].y), (manos[1].x, manos[1].y)) }
+        if g == nil, munecas.count == 2 { g = Mando.inclinacion(munecas[0], munecas[1]) }
+        if let g {
+            for m in manos { if let d = m.derecha { base[d] = m.rumbo - g } }
+        } else if manos.count == 1, let d = manos[0].derecha, let b = base[d] {
+            g = LectorDeManos.vuelta(manos[0].rumbo - b)
+        }
+        // Un salto de más de 60 grados entre dos imágenes es un error de lectura, no una mano.
+        if let n = g, let a = antes, abs(LectorDeManos.vuelta(n - a)) > 1.05 { antes = nil; return nil }
+        antes = g
+        return g
+    }
+    /// Al soltar el volante se olvida todo: con una sola mano no se empieza.
+    mutating func soltar() { (base, antes) = ([:], nil) }
+
+    private static func vuelta(_ a: Double) -> Double { atan2(sin(a), cos(a)) }
 }
 
 /// Lo mínimo de una petición web: solo "GET /clave". Cualquier otra cosa no recibe la página.

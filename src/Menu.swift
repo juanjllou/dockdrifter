@@ -12,11 +12,12 @@ final class Seleccion: ObservableObject {
     @Published var verGaraje = false
     @Published var eligiendo = 0
     @Published var aviso = ""
-    /// Siempre empieza en teclado: el teléfono y los AirPods se prenden solo cuando alguien los escoge.
+    /// Siempre empieza en teclado: el teléfono y la cámara se prenden solo cuando alguien los escoge.
     @Published var control = Control.teclado { didSet { if control != oldValue { alCambiarControl?(control) } } }
     @Published var enlace: String? { didSet { if enlace != oldValue { codigo = enlace.flatMap(Seleccion.dibujar) } } }      // la página del teléfono
     private(set) var codigo: NSImage?
     @Published var estado = ""
+    let timon = Timon()
     var alCambiarControl: ((Control) -> Void)?
     @Published var version = 0          // sube al volver del editor, para redibujar las muestras
 
@@ -38,6 +39,21 @@ final class Seleccion: ObservableObject {
     /// El reto de un amigo se corre en el nivel en que lo hizo.
     func nivelDe(_ t: Pista.Tipo) -> Nivel { t == .reto ? Taller.reto?.nivel ?? nivel : nivel }
     var escogidos: [Carro] { (dos ? carros : [carros[0]]).map { Carro.con(id: $0) } }
+}
+
+/// El giro va aparte para no redibujar todo el menú treinta veces por segundo.
+final class Timon: ObservableObject { @Published var giro: Double? }
+
+/// Un timón que copia las manos: así se sabe que la cámara las ve, sin mostrar la imagen.
+struct VistaTimon: View {
+    @ObservedObject var t: Timon
+    var body: some View {
+        let a = abs(t.giro ?? 0) > 0.75
+        Image(systemName: "steeringwheel").resizable().scaledToFit().frame(width: 72, height: 72).padding(10)
+            .foregroundStyle(t.giro == nil ? Color.secondary.opacity(0.5) : a ? .orange : .accentColor)
+            .rotationEffect(.radians(t.giro ?? 0))
+            .accessibilityLabel(t.giro == nil ? "No se ven las manos" : a ? "Derrapando" : "Se ven las dos manos")
+    }
 }
 
 struct Menu: View {
@@ -70,7 +86,7 @@ struct Menu: View {
             Text("Manejar con").font(.title2.bold())
             Picker("", selection: $s.control) { ForEach(Control.allCases, id: \.self) { Text($0.nombre).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
-            if s.control == .teclado { Text("Teclado, tu teléfono o tus AirPods.").font(.callout).foregroundStyle(.secondary) }
+            if s.control == .teclado { Text("Teclado, tu teléfono, o las manos frente a la cámara.").font(.callout).foregroundStyle(.secondary) }
         }
         if s.control != .teclado {
             HStack(spacing: 14) {
@@ -78,9 +94,14 @@ struct Menu: View {
                     Image(nsImage: q).interpolation(.none).resizable().frame(width: 132, height: 132).padding(8)
                         .background(.white, in: RoundedRectangle(cornerRadius: 10)).accessibilityLabel("Código para abrir el control en el teléfono")
                 }
+                if s.control == .manos { VistaTimon(t: s.timon) }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(s.estado).font(.callout.bold()).fixedSize(horizontal: false, vertical: true)
                     if s.dos { Text("Maneja el jugador 2.").font(.callout).foregroundStyle(.secondary) }
+                    if s.control == .manos {
+                        Text("Agarra lo que quieras: el estuche de los AirPods, un plato, un cuaderno, o nada. La cámara solo mira mientras juegas; no guarda ni envía la imagen.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                     if s.control == .telefono {
                         Text("No instala nada en el teléfono y no sale a internet. En redes de oficina o colegio puede estar bloqueado: usa la zona Wi-Fi de tu teléfono.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

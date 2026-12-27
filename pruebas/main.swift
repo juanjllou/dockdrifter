@@ -264,21 +264,32 @@ comprobar(conApodo == "Mi carro de los domi" && g5.nombre(gt) == gt.nombre, "el 
 comprobar(Garaje(favoritos: ["gt", "gt", "fantasma"], apodos: ["fantasma": "x", "gt": ""]) == Garaje(favoritos: ["gt"]), "un garaje guardado con basura se limpia")
 comprobar(Set(Carro.todos.map(\.id)).count == Carro.todos.count && Set(Carro.todos.map(\.nombre)).count == Carro.todos.count, "cada carro tiene su nombre")
 
-// Teléfono y AirPods.
+// Teléfono y volante de aire.
 comprobar(Mando(telefono: "-0.50,5") == Mando(giro: -0.5, acelerar: true, frenoDeMano: true) && Mando(telefono: "0.00,0") == Mando() && Mando(telefono: "1.00,2") == Mando(giro: 1, frenar: true), "el teléfono manda giro, gas, freno y freno de mano")
 comprobar(["", ",", "0.5", "2,1", "-1.01,1", "nan,1", "inf,1", "0x1,1", "1e0,1", "0.5,8", "0.5,-1", "0.5,11", "0.5,1,1", " 0.5,1", "0.5,1\n", "0.5,١", String(repeating: "0", count: 500) + ",1"].allSatisfy { Mando(telefono: $0) == nil }, "una orden rara del teléfono se rechaza")
-comprobar(Mando(cabeza: 0.03).giro == 0 && Mando(cabeza: 0.6).giro == -1 && Mando(cabeza: -0.6).giro == 1 && Mando(cabeza: 0.2).giro < -0.3 && Mando(cabeza: 0.2).giro > -0.6 && Mando(cabeza: 0).acelerar, "inclinar la cabeza gira hacia ese lado, sin temblar en el centro")
-comprobar(Mando(giro: 1, frenar: true).junto(Mando(giro: 0.5, acelerar: true)) == Mando(giro: 1, frenar: true) && Mando(frenoDeMano: true).junto(Mando(cabeza: 0)) == Mando(acelerar: true, frenoDeMano: true), "el teclado ayuda al otro control, y el freno le gana al gas")
+comprobar(Mando(volante: 0.05).giro == 0 && Mando(volante: 0.65).giro == -1 && Mando(volante: -0.65).giro == 1 && Mando(volante: 0.3).giro < -0.3 && Mando(volante: 0.3).giro > -0.6 && Mando(volante: 0).acelerar, "girar las manos dobla hacia ese lado, sin temblar en el centro")
+comprobar(!Mando(volante: 0.6).frenoDeMano && Mando(volante: 0.9).frenoDeMano && Mando(volante: -0.9).frenoDeMano, "girar el volante a fondo derrapa")
+let dGiro = Mando.inclinacion((0.3, 0.4), (0.9, 0.6)), iGiro = Mando.inclinacion((0.9, 0.4), (0.3, 0.6))
+comprobar(dGiro! > 0.3 && dGiro! < 0.35 && abs(dGiro! + iGiro!) < 1e-9 && Mando.inclinacion((0.9, 0.6), (0.3, 0.4)) == dGiro && Mando.inclinacion((0.5, 0.5), (0.53, 0.52)) == nil, "bajar la mano derecha es girar a la derecha, sin importar qué mano se vio primero")
+comprobar(Mando(giro: 1, frenar: true).junto(Mando(giro: 0.5, acelerar: true)) == Mando(giro: 1, frenar: true) && Mando(frenoDeMano: true).junto(Mando(volante: 0)) == Mando(acelerar: true, frenoDeMano: true), "el teclado ayuda al otro control, y el freno le gana al gas")
 func pide(_ s: String) -> String? { Peticion.ruta(Data(s.utf8)) }
 comprobar(pide("GET /abc HTTP/1.1\r\nHost: x\r\n\r\n") == "abc" && ["POST /abc HTTP/1.1\r\n", "GET abc HTTP/1.1\r\n", "GET /abc", "", "GET /a b HTTP/1.1\r\n"].allSatisfy { pide($0) == nil } && Peticion.ruta(Data([0xff, 0xfe, 0x00])) == nil, "solo se atiende una petición web sencilla")
 comprobar(["10.0.0.4", "172.16.0.1", "172.31.9.9", "192.168.1.40"].allSatisfy(Peticion.privada) && ["8.8.8.8", "172.32.0.1", "192.169.1.1", "127.0.0.1", "169.254.1.1", "10.0.0", "10.0.0.999", "10..0.1", ""].allSatisfy { !Peticion.privada($0) }, "el teléfono solo se atiende en redes privadas")
 let claves = Set((0..<500).map { _ in Peticion.clave() })
 comprobar(claves.count == 500 && claves.allSatisfy { $0.count == 32 }, "la clave del teléfono cambia cada vez")
-var conCabeza = aMano()
-conCabeza.autos[0].mando = Mando(cabeza: 0.25)
-let rumboAntes = conCabeza.autos[0].rumbo
-correr(&conCabeza, 1)
-comprobar(conCabeza.autos[0].rumbo < rumboAntes - 0.3 && conCabeza.autos[0].velocidad > 150, "con la cabeza a la derecha el carro acelera y dobla a la derecha")
+var ojo = LectorDeManos()
+func dos(_ g: Double) -> [LectorDeManos.Mano] { [.init(derecha: true, x: 0.6 - 0.2 * cos(g), y: 0.5 - 0.2 * sin(g), rumbo: 1 + g), .init(derecha: false, x: 0.6 + 0.2 * cos(g), y: 0.5 + 0.2 * sin(g), rumbo: 2 + g)] }
+comprobar(ojo.leer([dos(0.2)[0]], munecas: []) == nil, "con una sola mano no se empieza a manejar")
+let con2 = ojo.leer(dos(0.2), munecas: [])!, con1 = ojo.leer([dos(0.5)[1]], munecas: [])!, conW = ojo.leer([], munecas: [(0.4, 0.4), (0.8, 0.6)])!
+comprobar(abs(con2 - 0.2) < 1e-9 && abs(con1 - 0.5) < 1e-9 && abs(conW - atan2(0.2, 0.4)) < 1e-9, "si se tapa una mano el volante sigue con la otra o con las muñecas")
+comprobar(ojo.leer(dos(-1), munecas: []) == nil && ojo.leer(dos(-1), munecas: []) != nil, "un salto imposible se ignora una vez")
+ojo.soltar()
+comprobar(ojo.leer([dos(0.5)[1]], munecas: []) == nil, "al soltar el volante se olvida cómo estaban las manos")
+var conVolante = aMano()
+conVolante.autos[0].mando = Mando(volante: 0.4)
+let rumboAntes = conVolante.autos[0].rumbo
+correr(&conVolante, 1)
+comprobar(conVolante.autos[0].rumbo < rumboAntes - 0.3 && conVolante.autos[0].velocidad > 150, "con el volante a la derecha el carro acelera y dobla a la derecha")
 
 // El piloto se zafa de un bloqueo en la mitad de la pista.
 let bloqueos = [Objeto(tipo: .barrera, x: 1000, y: 700), Objeto(tipo: .llantas, x: 500, y: 300), Objeto(tipo: .barrera, x: 300, y: 600, rumbo: 1.57)]

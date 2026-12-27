@@ -12,7 +12,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let icono = NSImageView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
     private var puerta: Timer?
     private var teclas = Set<UInt16>()
-    private let telefono = Telefono(), cabeza = Cabeza()
+    private let telefono = Telefono(), volante = Volante()
     private var parqueando = false
     private var activada = 0.0              // cuándo volvió la app al frente
     private var mouseEnDock: Double?        // donde se hizo clic en el icono: de ahí sale el carro
@@ -36,18 +36,19 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.center()
         seleccion.alCambiarControl = { [unowned self] in self.usar($0) }
         telefono.alCambiar = { [unowned self] in self.seleccion.enlace = $0; self.seleccion.estado = $1 }
-        cabeza.alCambiar = { [unowned self] in self.seleccion.estado = $0 }
+        volante.alCambiar = { [unowned self] in self.seleccion.estado = $0 }
+        volante.alGirar = { [unowned self] in self.seleccion.timon.giro = $0 }
         jugar()
     }
 
     private func usar(_ c: Control) {
         telefono.apagar()
-        cabeza.apagar()
+        volante.apagar()
         (seleccion.enlace, seleccion.estado) = (nil, "")
         switch c {
         case .teclado: break
         case .telefono: telefono.prender()
-        case .cabeza: cabeza.prender()
+        case .manos: volante.prender()
         }
     }
 
@@ -157,7 +158,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func jugar() {
         cerrarTotal()
-        cabeza.centrar()
         menu.orderOut(nil)
         let p = pista(seleccion.pista), (desde, rumbo) = salida()
         let e = Escena(Juego(carros: seleccion.escogidos, pista: p, objetos: Taller.objetos(p.tipo, p.ancho, p.alto), salida: desde, rumbo: rumbo, nivel: seleccion.nivelDe(p.tipo)), puesto: puesto(), rumbo: rumbo)
@@ -196,7 +196,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switch seleccion.control {
         case .teclado: manejo = seleccion.dos ? "J1: flechas + Shift derecho   ·   J2: WASD + Shift izquierdo" : "Flechas o WASD: manejar   ·   Espacio: freno de mano"
         case .telefono: manejo = seleccion.dos ? "J1: teclado   ·   J2: teléfono" : "Maneja con tu teléfono"
-        case .cabeza: manejo = seleccion.dos ? "J1: teclado   ·   J2: AirPods" : "Inclina la cabeza para girar   ·   Espacio: freno de mano"
+        case .manos: manejo = seleccion.dos ? "J1: teclado   ·   J2: volante de aire" : "Gira las manos para doblar   ·   A fondo: derrapa   ·   Suelta: frena"
         }
         let v = NSHostingView(rootView: Text(manejo + "   ·   P: que maneje solo   ·   R: reiniciar   ·   Parquea en la P (o Esc): cambiar de carro")
             .font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
@@ -234,7 +234,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         func hay(_ c: UInt16...) -> Bool { c.contains { teclas.contains($0) } }
         let flechas = Mando(giro: (hay(123) ? 1 : 0) - (hay(124) ? 1 : 0), acelerar: hay(126), frenar: hay(125), frenoDeMano: hay(60))
         let wasd = Mando(giro: (hay(0) ? 1 : 0) - (hay(2) ? 1 : 0), acelerar: hay(13), frenar: hay(1), frenoDeMano: hay(56))
-        let otro = (seleccion.control == .telefono ? telefono.mando : seleccion.control == .cabeza ? cabeza.mando : nil) ?? Mando()
+        let otro = (seleccion.control == .telefono ? telefono.mando : seleccion.control == .manos ? volante.mando : nil) ?? Mando()
         if seleccion.dos { return [flechas, seleccion.control == .teclado ? wasd : wasd.junto(otro)] }
         let m = Mando(giro: min(max(flechas.giro + wasd.giro, -1), 1), acelerar: flechas.acelerar || wasd.acelerar,
                       frenar: flechas.frenar || wasd.frenar, frenoDeMano: hay(49, 56, 60))
@@ -247,7 +247,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         teclas.insert(codigo)
         switch codigo {
         case 53: parquear()                     // Esc
-        case 15: cabeza.centrar(); escena?.reiniciar()     // R
+        case 15: escena?.reiniciar()     // R
         case 35: escena?.alternarPiloto()       // P
         default: break
         }
@@ -313,6 +313,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidBecomeActive(_ n: Notification) {
         activada = ProcessInfo.processInfo.systemUptime
+        if seleccion.control == .manos { volante.prender() }
         total?.makeKey()
         escena?.alphaValue = 1
         escena?.modoJuego(true)
@@ -322,6 +323,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Si maneja solo, sigue dando vueltas mientras trabajas; si lo manejabas tú, se pausa.
     func applicationDidResignActive(_ n: Notification) {
         teclas.removeAll()
+        volante.apagar()        // la cámara solo mira mientras el juego está al frente
         guard let e = escena else { return }
         e.modoJuego(false)
         if e.juego.autos.allSatisfy(\.piloto) { return }
@@ -344,7 +346,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationWillTerminate(_ n: Notification) {
         telefono.apagar()
-        cabeza.apagar()
+        volante.apagar()
         cerrarTotal()
         NSApp.dockTile.contentView = nil
         NSApp.dockTile.display()
