@@ -4,6 +4,8 @@ Por [@soy.zima](https://www.instagram.com/soy.zima/). [English below](#english).
 
 Un garaje en el Dock de tu Mac. Lo tocas, se abre la puerta y sale un carrito que derrapa por encima de todo lo que tienes abierto. Para un descanso entre tarea y tarea. Gratis y de código abierto.
 
+![Demostración animada: el garaje se abre y el carro sale a derrapar por la pantalla](arte/demo.gif)
+
 - **Cinco carros**, y cada uno se maneja distinto.
 - **Toda la pantalla** es la pista, o corres en un óvalo, un ocho o una montaña.
 - **Dibuja tu propia pista** con el mouse y ponle conos, llantas, barreras y turbos.
