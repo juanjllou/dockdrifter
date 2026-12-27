@@ -7,8 +7,8 @@ Un garaje en el Dock de tu Mac. Lo tocas, se abre la puerta y sale un carrito qu
 ![Demostración animada: el garaje se abre y el carro sale a derrapar por la pantalla](arte/demo.gif)
 
 - **Doce carros**, y cada uno se maneja distinto. Tus cinco favoritos quedan a la mano. Los nombres son inventados y en broma: DockDrifter no tiene relación con ninguna marca de carros.
-- **Toda la pantalla** es la pista, o corres en un óvalo, un ocho o una montaña.
-- **Dibuja tu propia pista** con el mouse y ponle conos, llantas, barreras y turbos.
+- **Toda la pantalla** es la pista, o corres en una de las diez pistas que trae.
+- **Dibuja tus propias pistas** con el mouse, guárdalas en tu biblioteca y ponles conos, llantas, barreras y turbos.
 - **Tres niveles:** Fácil derrapa solo; en Medio sueltas la cola tú; en Pro hay que contravolantear, o trompo.
 - **Con teclado, teléfono o las manos:** el teléfono se vuelve una cabina con timón, pedales y freno de mano, o agarras cualquier cosa como un volante frente a la cámara.
 - **Hasta cuatro jugadores**, cada uno con su teléfono, tiempos por vuelta y retos para mandarle a un amigo.
@@ -63,9 +63,9 @@ Para no escanear otra vez, guarda la página: en iPhone, Compartir › Agregar a
 
 **De dos a cuatro jugadores:** escoge cuántos arriba a la derecha y un carro para cada uno. Con Teléfono sale un código por jugador, del mismo color que el número sobre su carro. J1 también maneja con flechas y Shift derecho; J2, con WASD y Shift izquierdo, o el volante de aire si son dos.
 
-**Tu pista:** Esc › "Dibuja la tuya". Se dibuja con el mouse y se cierra sola al soltar. Los conos salen volando, las llantas y las barreras frenan. Un clic sobre algo puesto lo gira.
+**Tus pistas:** Esc › "Biblioteca de pistas…" › "Dibujar una nueva". Ahí mismo les cambias el nombre (lápiz), las borras (caneca) o guardas la que te mandó un amigo. Se dibuja con el mouse y se cierra sola al soltar. Los conos salen volando, las llantas y las barreras frenan. Un clic sobre algo puesto lo gira.
 
-**Contra el reloj:** en cualquier pista, el reloj arranca al cruzar la meta; cortar camino no cuenta. "Retar a un amigo…" comparte una imagen y un código con la pista y tu tiempo. Tu amigo copia el mensaje y toca "Pegar reto". Los dos necesitan la misma versión: los retos y tiempos de antes de los muros ya no cuentan. La pista se ajusta a cada pantalla, así que los tiempos solo son parejos entre pantallas de tamaño parecido.
+**Contra el reloj:** en cualquier pista, el reloj arranca al cruzar la meta; cortar camino no cuenta. También se cuentan los choques contra el muro, los conos, las llantas y las barreras; rozar el muro no cuenta. En el menú escoges si los choques solo se cuentan o si cada uno suma 1 segundo, y cada forma guarda su mejor tiempo aparte. "Retar a un amigo…" comparte una imagen y un código con la pista y tu tiempo. Tu amigo copia el mensaje y toca "Pegar reto". Los dos necesitan la misma versión: los retos y tiempos de antes de los muros ya no cuentan. La pista se ajusta a cada pantalla, así que los tiempos solo son parejos entre pantallas de tamaño parecido.
 
 **Mientras trabajas:** con ⌘Tab a otra app, si el carro maneja solo, sigue dando vueltas encima; si lo manejabas tú, se pausa.
 
@@ -86,7 +86,7 @@ Abre Claude Code en la carpeta `~/DockDrifter` y dile, por ejemplo: "agrega un c
 
 ## Seguridad y privacidad
 
-No se conecta a internet y no tiene cuentas, publicidad ni estadísticas. Solo guarda en tu Mac tus tiempos, tu pista, tus favoritos y lo último que escogiste.
+No se conecta a internet y no tiene cuentas, publicidad ni estadísticas. Solo guarda en tu Mac tus tiempos, tus pistas, tus favoritos y lo último que escogiste.
 
 - **Teléfono:** solo mientras escoges "Teléfono", el juego abre una página en tu red privada, protegida por una clave distinta para cada jugador, que va dentro de su código QR. La clave se guarda en tu Mac para que el icono del teléfono siga sirviendo; "Cambiar los códigos" la reemplaza. Si lo último que usaste fue el teléfono, la página se abre al abrir el juego. No compartas esos códigos. La conexión no va cifrada: alguien que ya esté espiando tu misma red podría, como mucho, mover el carrito.
 - **Volante de aire:** macOS te pide permiso de cámara, solo si lo escoges. Cada imagen se mira en la memoria de tu Mac para encontrar las manos: no se muestra, no se guarda y no sale. La cámara se apaga cuando cambias de app o de control.
@@ -103,7 +103,7 @@ Ciérralo con ⌘Q y borra `DockDrifter` de la carpeta Aplicaciones de tu usuari
 
 ## Código
 
-Swift, sin librerías. `src/Juego.swift` es la física y las pistas; `src/Dibujo.swift`, todo el arte, hecho con formas propias; `src/Escena.swift`, la ventana transparente; `src/Editor.swift` y `src/Menu.swift`, dibujar la pista y escoger. `src/Garaje.swift`, los favoritos y los nombres; `src/Control.swift`, `src/Telefono.swift`, `src/Pagina.swift` y `src/Volante.swift`, el teléfono, su cabina y el volante de aire. Las pruebas están en `pruebas/`.
+Swift, sin librerías. `src/Juego.swift` es la física; `src/Pistas.swift`, las pistas que trae y tu biblioteca; `src/Dibujo.swift`, todo el arte, hecho con formas propias; `src/Escena.swift`, la ventana transparente; `src/Editor.swift` y `src/Menu.swift`, dibujar la pista y escoger. `src/Garaje.swift`, los favoritos y los nombres; `src/Control.swift`, `src/Telefono.swift`, `src/Pagina.swift` y `src/Volante.swift`, el teléfono, su cabina y el volante de aire. Las pruebas están en `pruebas/`.
 
 ## English
 

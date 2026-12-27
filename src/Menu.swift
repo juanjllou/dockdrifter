@@ -16,8 +16,11 @@ final class Seleccion: ObservableObject {
     }
     var varios: Bool { jugadores > 1 }
     @Published var nivel: Nivel { didSet { caja.set(nivel.rawValue, forKey: "nivel") } }
+    @Published var suman: Bool { didSet { caja.set(suman, forKey: "choques.suman") } }
     @Published var garaje: Garaje { didSet { caja.set(garaje.favoritos, forKey: "favoritos"); caja.set(garaje.apodos, forKey: "apodos") } }
     @Published var verGaraje = false
+    @Published var verPistas = false
+    private var antes = ""              // la pista escogida antes de empezar una nueva
     @Published var eligiendo = 0
     @Published var aviso = ""
     /// El teléfono se recuerda, para que el icono guardado en su pantalla de inicio sirva al abrir el juego. La cámara no: siempre hay que escogerla.
@@ -39,6 +42,7 @@ final class Seleccion: ObservableObject {
         pista = Pista.Tipo(rawValue: caja.string(forKey: "pista") ?? "") ?? .libre
         jugadores = min(max(caja.object(forKey: "jugadores") as? Int ?? (caja.bool(forKey: "dos") ? 2 : 1), 1), 4)
         nivel = Nivel(rawValue: caja.integer(forKey: "nivel")) ?? .facil
+        suman = caja.bool(forKey: "choques.suman")
         if pista == .reto && Taller.reto == nil { pista = .libre }
         if jugadores > 2 || caja.bool(forKey: "telefono.prendido") { control = .telefono }
     }
@@ -48,8 +52,24 @@ final class Seleccion: ObservableObject {
         guard let i = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)), let g = CIContext().createCGImage(i, from: i.extent) else { return nil }
         return NSImage(cgImage: g, size: i.extent.size)
     }
+    func pistaNueva() { antes = Taller.activa; Taller.nueva(); pista = .mia }
+    /// Si no se dibujó nada, queda la pista de antes.
+    func volverDelEditor() {
+        if pista == .mia && Taller.activa.isEmpty { Taller.activa = antes }
+        if pista == .mia && Taller.activa.isEmpty { pista = .libre }
+        version += 1
+    }
+    func correr(_ id: String) { Taller.activa = id; pista = .mia; version += 1 }
+    func borrarPista(_ id: String) {
+        Taller.borrar(id)
+        if pista == .mia && Taller.activa.isEmpty { pista = .libre }
+        version += 1
+    }
+    func borrarReto() { Taller.borrarReto(); if pista == .reto { pista = .libre }; version += 1 }
     /// El reto de un amigo se corre en el nivel en que lo hizo.
     func nivelDe(_ t: Pista.Tipo) -> Nivel { t == .reto ? Taller.reto?.nivel ?? nivel : nivel }
+    /// Si cada choque suma un segundo. En un reto manda el del amigo.
+    func sumanEn(_ t: Pista.Tipo) -> Bool { t == .reto ? Taller.reto?.suman ?? suman : suman }
     var escogidos: [Carro] { carros.prefix(jugadores).map { Carro.con(id: $0) } }
 }
 
@@ -84,7 +104,7 @@ struct Menu: View {
     /// Lo que cabe entre la barra de menús y el Dock.
     var alto = 2000.0
     @ObservedObject var s: Seleccion
-    let pistaDe: (Pista.Tipo) -> Pista
+    let pistaDe: (Pista.Tipo, String?) -> Pista
     let arrancar: () -> Void
     let editar: (Pista.Tipo) -> Void
     let compartir: (Pista.Tipo) -> Void
@@ -165,20 +185,20 @@ struct Menu: View {
 
     private func tiempo(_ t: Pista.Tipo) -> String {
         if t == .libre { return "sin reloj" }
-        let mio = Taller.record(t, s.nivelDe(t)).map { "mejor " + Cronometro.texto($0.tiempo) } ?? "sin tiempo"
+        let mio = Taller.record(t, s.nivelDe(t), suman: s.sumanEn(t)).map { r in "mejor " + Cronometro.texto(r.tiempo) + (t == .reto ? "" : r.choques.map { " · " + Cronometro.contados($0) } ?? "") } ?? "sin tiempo"
         return t == .reto ? "a ganar " + Cronometro.texto(Taller.reto?.tiempo ?? 0) + " · " + mio : mio
     }
 
     private func muestra(_ t: Pista.Tipo) -> some View {
         Group {
-            let p = pistaDe(t)
+            let p = pistaDe(t, nil)
             if p.centro.isEmpty {
                 Image(systemName: t == .mia ? "scribble.variable" : "macwindow").font(.system(size: 34)).foregroundStyle(.secondary)
             } else {
                 Image(nsImage: NSImage(size: NSSize(width: p.ancho, height: p.alto), flipped: false) { _ in Arte.pista(p); return true })
                     .resizable().scaledToFit()
             }
-        }.frame(height: 72).id("\(t.rawValue)-\(s.version)")
+        }.frame(height: 72).id("\(t.rawValue)-\(s.version)-\(t == .mia ? Taller.activa : "")")
     }
 
     private var opciones: some View {
@@ -214,21 +234,29 @@ struct Menu: View {
                 Text(s.nivelDe(s.pista).explicacion).font(.callout).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             }
             conQue
-            Text("Escoge dónde").font(.title2.bold())
+            HStack {
+                Text("Escoge dónde").font(.title2.bold())
+                Button("Biblioteca de pistas (\(3 + PistaLista.todas.count + Taller.mias.count))…") { s.verPistas = true }
+                Spacer()
+                Text("Los choques").foregroundStyle(.secondary)
+                Picker("", selection: Binding(get: { s.sumanEn(s.pista) }, set: { s.suman = $0 })) { Text("solo se cuentan").tag(false); Text("suman 1 s").tag(true) }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize().disabled(s.pista == .reto || s.pista == .libre)
+                    .help("Golpear el muro, un cono, las llantas o una barrera. Cada forma guarda su mejor tiempo aparte")
+            }
             HStack(spacing: 9) {
                 ForEach(Pista.Tipo.allCases.filter { $0 != .reto || Taller.reto != nil }, id: \.self) { t in
-                    tarjeta(s.pista == t, nil, { s.pista = t; if t == .mia && Taller.trazo.isEmpty { editar(t) } }) {
+                    tarjeta(s.pista == t, nil, { if t == .mia && Taller.activa.isEmpty { s.pistaNueva(); editar(t) } else { s.pista = t } }) {
                         VStack(spacing: 5) {
                             muestra(t)
-                            Text(t == .mia && Taller.trazo.isEmpty ? "Dibuja la tuya" : t.nombre).font(.callout.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(t == .mia ? Taller.nombre : t.nombre).font(.callout.bold()).lineLimit(1).minimumScaleFactor(0.7)
                             Text(tiempo(t)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                         }
                     }
                 }
             }
             HStack {
-                Button(s.pista == .mia ? "Dibujar y poner conos…" : "Poner conos y bloqueos…") { editar(s.pista) }.disabled(s.pista == .reto)
-                Button("Retar a un amigo…") { compartir(s.pista) }.disabled(Taller.record(s.pista, s.nivelDe(s.pista)) == nil)
+                Button(s.pista == .mia && Taller.lista == nil ? "Dibujar y poner conos…" : "Poner conos y bloqueos…") { editar(s.pista) }.disabled(s.pista == .reto)
+                Button("Retar a un amigo…") { compartir(s.pista) }.disabled(Taller.record(s.pista, s.nivelDe(s.pista), suman: s.sumanEn(s.pista)) == nil)
                     .help("Comparte tu mejor vuelta y la pista")
                 Button("Pegar reto", action: pegarReto).help("Copia el mensaje de tu amigo y toca aquí")
                 Spacer()
@@ -256,6 +284,95 @@ struct Menu: View {
         .padding(.bottom, 22)
         .frame(width: 860)
         .sheet(isPresented: $s.verGaraje) { TodosLosCarros(s: s) }
+        .sheet(isPresented: $s.verPistas) { TodasLasPistas(s: s, alto: min(alto - 190, 560), pistaDe: pistaDe, editar: editar) }
+    }
+}
+
+/// La biblioteca: las que dibujaste, el reto de un amigo y las que vienen con el juego.
+struct TodasLasPistas: View {
+    @ObservedObject var s: Seleccion
+    let alto: CGFloat
+    let pistaDe: (Pista.Tipo, String?) -> Pista
+    let editar: (Pista.Tipo) -> Void
+    @State private var bautizando: String?
+    @State private var nombre = ""
+    @State private var borrando: (id: String, nombre: String)?
+
+    private func ver(_ t: Pista.Tipo, _ id: String?) -> some View {
+        let p = pistaDe(t, id)
+        return Image(nsImage: NSImage(size: NSSize(width: p.ancho, height: p.alto), flipped: false) { _ in Arte.pista(p); return true }).resizable().scaledToFit().frame(height: 84)
+    }
+    private func carta(_ t: Pista.Tipo, _ id: String?, _ titulo: String, _ escoger: @escaping () -> Void) -> some View {
+        let activa = s.pista == t && (id == nil || Taller.activa == id)
+        let mejor = Taller.record(t, s.nivelDe(t), suman: s.sumanEn(t), id).map { r in "mejor " + Cronometro.texto(r.tiempo) + (r.choques.map { " · " + Cronometro.contados($0) } ?? "") } ?? "sin tiempo"
+        return Button { escoger(); s.verPistas = false } label: {
+            VStack(spacing: 4) {
+                ver(t, id)
+                Text(titulo).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                Text(mejor).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity).padding(.top, 14).contentShape(Rectangle())
+        }.buttonStyle(.plain).help("Correr en esta pista").padding(10)
+            .background(activa ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(activa ? Color.accentColor : .clear, lineWidth: 2))
+    }
+    private func boton(_ icono: String, _ que: String, _ accion: @escaping () -> Void) -> some View {
+        Button(action: accion) { Image(systemName: icono).font(.system(size: 14)).foregroundStyle(.secondary).padding(9).contentShape(Rectangle()) }
+            .buttonStyle(.plain).help(que).accessibilityLabel(que)
+    }
+    private func rejilla<C: View>(@ViewBuilder _ c: () -> C) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10, content: c)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Biblioteca de pistas").font(.title.bold())
+                Text("Toca una para correr.").foregroundStyle(.secondary)
+                Spacer()
+                Button("Listo") { s.verPistas = false }.keyboardShortcut(.defaultAction)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Tus pistas").font(.title3.bold())
+                    rejilla {
+                        Button {
+                            s.verPistas = false
+                            s.pistaNueva()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { editar(.mia) }      // primero se cierra esta hoja
+                        } label: {
+                            VStack(spacing: 8) { Image(systemName: "scribble.variable").font(.system(size: 34)); Text("Dibujar una nueva").font(.headline) }
+                                .frame(maxWidth: .infinity, minHeight: 156).contentShape(Rectangle())
+                        }.buttonStyle(.plain).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                        ForEach(Taller.mias, id: \.id) { m in
+                            carta(.mia, m.id, m.nombre) { s.correr(m.id) }
+                                .overlay(alignment: .topLeading) { boton("pencil", "Cambiarle el nombre") { nombre = m.nombre; bautizando = m.id } }
+                                .overlay(alignment: .topTrailing) { boton("trash", "Borrar \(m.nombre)") { borrando = (m.id, m.nombre) } }
+                        }
+                        if Taller.reto != nil {
+                            carta(.reto, nil, Pista.Tipo.reto.nombre) { s.pista = .reto }
+                                .overlay(alignment: .topLeading) { boton("square.and.arrow.down", "Guardarla en tus pistas") { Taller.quedarseConElReto(); s.correr(Taller.activa) } }
+                                .overlay(alignment: .topTrailing) { boton("trash", "Borrar el reto") { borrando = ("", "el reto de tu amigo") } }
+                        }
+                    }
+                    Text("Listas para correr").font(.title3.bold())
+                    rejilla {
+                        ForEach([Pista.Tipo.ovalo, .ocho, .montana], id: \.self) { t in carta(t, nil, t.nombre) { s.pista = t } }
+                        ForEach(PistaLista.todas, id: \.id) { l in carta(.mia, l.id, l.nombre) { s.correr(l.id) } }
+                    }
+                }.padding(.trailing, 8).id(s.version)
+            }.frame(height: alto)
+        }
+        .padding(22)
+        .frame(width: 820)
+        .alert("Nombre de la pista", isPresented: Binding(get: { bautizando != nil }, set: { if !$0 { bautizando = nil } })) {
+            TextField("Nombre", text: $nombre)
+            Button("Guardar") { if let id = bautizando { Taller.bautizar(id, nombre); s.version += 1 } }
+            Button("Cancelar", role: .cancel) {}
+        }
+        .alert("¿Borrar \(borrando?.nombre ?? "")?", isPresented: Binding(get: { borrando != nil }, set: { if !$0 { borrando = nil } })) {
+            Button("Borrar", role: .destructive) { if let b = borrando { if b.id.isEmpty { s.borrarReto() } else { s.borrarPista(b.id) } } }
+            Button("Cancelar", role: .cancel) {}
+        } message: { Text("Se borran también sus conos y sus tiempos. No se puede deshacer.") }
     }
 }
 
@@ -323,7 +440,7 @@ extension Menu {
             (s.jugadores, s.control) = (1, .teclado)
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false
-            w.contentViewController = NSHostingController(rootView: Menu(alto: alto, s: s, pistaDe: { Pista($0, ancho: 1040, alto: 700) }, arrancar: {}, editar: { _ in }, compartir: { _ in }, pegarReto: {}))
+            w.contentViewController = NSHostingController(rootView: Menu(alto: alto, s: s, pistaDe: { t, _ in Pista(t, ancho: 1040, alto: 700) }, arrancar: {}, editar: { _ in }, compartir: { _ in }, pegarReto: {}))
             func mide(_ minimo: Double) -> Bool {
                 // Se espera a que la ventana se acomode; en un Mac ocupado tarda más.
                 var h = 0.0, bien = false

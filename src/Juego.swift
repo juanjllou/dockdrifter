@@ -75,19 +75,21 @@ struct Pista {
     let ancho, alto: Double
     let centro: [Punto]
     let medioAncho: Double
+    let angosta: Bool
     /// Franja roja y blanca de la orilla; detrás va el muro.
     var borde: Double { max(2, medioAncho * 0.18) }
     /// En las pistas todo es más pequeño que en el escritorio: caben más carros y sobra calle para derrapar.
     var talla: Double { centro.isEmpty ? 1 : 0.6 }
 
     /// `piso` y `techo`: franjas del Dock y de la barra de menús que la pista no pisa.
-    /// `trazo`: solo para `.mia` y `.reto`, los puntos dibujados, de 0 a 1.
-    init(_ tipo: Tipo, ancho: Double, alto: Double, piso: Double = 0, techo: Double = 0, trazo: [Punto] = [], angosta: Bool = false) {
+    /// `trazo`: solo para `.mia` y `.reto`, los puntos dibujados, de 0 a 1. `guia`: en su lugar, los de una pista que viene con el juego.
+    init(_ tipo: Tipo, ancho: Double, alto: Double, piso: Double = 0, techo: Double = 0, trazo: [Punto] = [], guia: [(Double, Double)] = [], angosta: Bool = false) {
         self.tipo = tipo
         self.ancho = ancho
         self.alto = alto
         let util = alto - piso - techo
         let medio = min(ancho, util) * (angosta || tipo == .montana ? 0.075 : 0.095)
+        self.angosta = angosta || tipo == .montana
         medioAncho = medio
         let orilla = medio + min(ancho, util) * 0.03
         let rx = ancho / 2 - orilla, ry = util / 2 - orilla
@@ -97,7 +99,7 @@ struct Pista {
         case .libre:
             centro = []
         case .mia, .reto:
-            centro = trazo.map { Punto(x: $0.x * ancho, y: $0.y * alto) }
+            centro = guia.isEmpty ? trazo.map { Punto(x: $0.x * ancho, y: $0.y * alto) } : Pista.encajar(guia, orilla, piso, rx, ry)
         case .ovalo:
             centro = (0..<160).map { i in
                 let t = Double(i) / 160 * 2 * .pi
@@ -113,8 +115,11 @@ struct Pista {
         case .montana:
             let guia: [(Double, Double)] = [(0.0, 0.5), (0.05, 0.92), (0.22, 0.98), (0.34, 0.66), (0.5, 0.48), (0.65, 0.68),
                                             (0.78, 0.98), (0.95, 0.92), (1.0, 0.5), (0.93, 0.06), (0.7, 0.0), (0.5, 0.05), (0.3, 0.0), (0.07, 0.06)]
-            centro = Pista.suavizar(guia.map { Punto(x: orilla + $0.0 * 2 * rx, y: piso + orilla + $0.1 * 2 * ry) })
+            centro = Pista.encajar(guia, orilla, piso, rx, ry)
         }
+    }
+    private static func encajar(_ guia: [(Double, Double)], _ orilla: Double, _ piso: Double, _ rx: Double, _ ry: Double) -> [Punto] {
+        suavizar(guia.map { Punto(x: orilla + $0.0 * 2 * rx, y: piso + orilla + $0.1 * 2 * ry) })
     }
 
     /// Catmull-Rom cerrado: une los puntos guía con curvas.
@@ -251,6 +256,7 @@ struct Auto {
     private var apoyo = 1.0             // cuánto más agarra el piso
     private var lugar: Int?             // tramo de la pista por donde va
     private(set) var crono = Cronometro()
+    private var golpeado = -9.0          // cuándo fue el último golpe
     private(set) var cola = false       // Medio y Pro: la cola va suelta
     private(set) var trompo = false     // Pro: perdió el carro
     private var vira = 0.0, volante = 0.0
@@ -267,7 +273,8 @@ struct Auto {
     }
 
     /// `parrilla`: en una pista, el sitio donde cae al salir del Dock, ya mirando hacia adelante.
-    init(carro: Carro, salida: Punto, rumbo: Double, nivel: Nivel = .facil, talla: Double = 1, parrilla: (punto: Punto, rumbo: Double)? = nil) {
+    init(carro: Carro, salida: Punto, rumbo: Double, nivel: Nivel = .facil, talla: Double = 1, castigo: Double = 0, parrilla: (punto: Punto, rumbo: Double)? = nil) {
+        crono.castigo = castigo
         self.carro = carro
         self.talla = talla
         self.parrilla = parrilla
@@ -438,6 +445,13 @@ struct Auto {
     }
     private func conRiel(_ pista: Pista) -> Bool { nivel == .facil && !piloto && !saliendo && !pista.centro.isEmpty }
 
+    /// Un golpe seco cuenta como choque; ir rozando el muro, no. Los rebotes de un mismo golpe son uno solo.
+    fileprivate mutating func golpe(_ fuerza: Double) {
+        guard fuerza > 90, !piloto, !saliendo else { return }
+        if tiempo - golpeado > 0.5 { crono.chocar() }
+        golpeado = tiempo
+    }
+
     /// El muro de la orilla: nadie se sale de la pista. En Fácil además endereza el carro, para seguir sin echar reversa.
     fileprivate mutating func contener(_ pista: Pista) {
         // En el cruce del ocho, en Fácil nadie se va por el brazo que no es; en Medio y Pro el cruce queda abierto.
@@ -512,6 +526,7 @@ struct Auto {
         y += ny * sobra
         let contra = vx * nx + vy * ny
         if contra < 0 {
+            golpe(-contra)
             vx -= nx * contra * rebote
             vy -= ny * contra * rebote
         }
@@ -523,12 +538,14 @@ struct Juego {
     let pista: Pista
     private let salida: Punto, rumbo: Double
     let nivel: Nivel
+    let castigo: Double                 // segundos que suma cada choque
     private let objetosIniciales: [Objeto]
     var autos: [Auto]
     private(set) var objetos: [Objeto]
 
-    init(carros: [Carro], pista: Pista, objetos: [Objeto] = [], salida: Punto, rumbo: Double = .pi / 2, nivel: Nivel = .facil) {
+    init(carros: [Carro], pista: Pista, objetos: [Objeto] = [], salida: Punto, rumbo: Double = .pi / 2, nivel: Nivel = .facil, castigo: Double = 0) {
         self.pista = pista
+        self.castigo = castigo
         self.nivel = nivel
         self.salida = salida
         self.rumbo = rumbo
@@ -539,7 +556,7 @@ struct Juego {
             let c = pista.centro, i0 = c.indices.min { c[$0].distancia(salida) < c[$1].distancia(salida) }!
             autos = carros.enumerated().map { i, carro in
                 let k = pista.seguir(i0, -Double(i / 2) * 75), s = pista.sentido(k), lado = carros.count == 1 ? 0 : (i % 2 == 0 ? 1 : -1) * pista.medioAncho * 0.45
-                return Auto(carro: carro, salida: salida, rumbo: rumbo, nivel: nivel, talla: pista.talla, parrilla: (Punto(x: c[k].x - sin(s) * lado, y: c[k].y + cos(s) * lado), s))
+                return Auto(carro: carro, salida: salida, rumbo: rumbo, nivel: nivel, talla: pista.talla, castigo: castigo, parrilla: (Punto(x: c[k].x - sin(s) * lado, y: c[k].y + cos(s) * lado), s))
             }
             return
         }
@@ -563,7 +580,7 @@ struct Juego {
     /// Todos vuelven al Dock y los conos a su puesto.
     mutating func reiniciar() {
         let pilotos = autos.map(\.piloto)
-        self = Juego(carros: autos.map(\.carro), pista: pista, objetos: objetosIniciales, salida: salida, rumbo: rumbo, nivel: nivel)
+        self = Juego(carros: autos.map(\.carro), pista: pista, objetos: objetosIniciales, salida: salida, rumbo: rumbo, nivel: nivel, castigo: castigo)
         for i in autos.indices { autos[i].piloto = pilotos[i] }
     }
 
@@ -602,6 +619,7 @@ struct Juego {
                 autos[i].turbo()
             case .cono:
                 guard autos[i].velocidad > 30 else { continue }
+                if !o.tumbado { autos[i].golpe(.infinity) }
                 objetos[k].vx = (autos[i].vx * 1.1 - nx * 90) * pista.talla
                 objetos[k].vy = (autos[i].vy * 1.1 - ny * 90) * pista.talla
                 objetos[k].vueltas = (nx * autos[i].vy - ny * autos[i].vx) > 0 ? 14 : -14

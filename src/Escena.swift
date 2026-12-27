@@ -64,6 +64,7 @@ final class Escena: NSView {
     private var trazos: [Trazo?] = [], globos: [CATextLayer] = []
     private let tablero = CATextLayer()
     private var anotadas: [Double?] = [], turnoTablero = 0, fiesta = 0.0
+    private var golpe = 0.0, vistos: [Int] = []       // el tablero se pone rojo un momento con cada choque
     private let imagenHumo = Arte.halo(0xF2F2F5, 0.75)
 
     /// Una marca de llantas en curso; al terminar se desvanece sola.
@@ -159,7 +160,7 @@ final class Escena: NSView {
         trazos = juego.autos.map { _ in nil }
         anotadas = trazos.map { _ in nil }
         if !juego.pista.centro.isEmpty {
-            let ancho = juego.autos.count > 1 ? 350.0 : 460.0, alto = 25 * Double(juego.autos.count) + 8
+            let ancho = juego.autos.count > 1 ? 350.0 : 460.0, alto = 25 * Double(max(juego.autos.count, 2)) + 8
             let c = juego.pista.claro(ancho, alto)
             tablero.frame = CGRect(x: c.x - ancho / 2, y: c.y - alto / 2, width: ancho, height: alto)
             tablero.backgroundColor = color(0x05070C, 0.7).cgColor
@@ -227,29 +228,38 @@ final class Escena: NSView {
     private func cronometrar(_ dt: Double) {
         guard !juego.pista.centro.isEmpty else { return }
         fiesta -= dt
+        golpe -= dt
+        let van = juego.autos.map(\.crono.choques)
+        if zip(van, vistos).contains(where: { $0 > $1 }) { golpe = 0.5 }
+        vistos = van
         for (i, a) in juego.autos.enumerated() {
             guard let v = a.crono.ultima, v != anotadas[i] else { continue }
             anotadas[i] = v
-            if Taller.anotar(v, a.carro, juego.pista.tipo, juego.nivel) { fiesta = 4 }
+            if Taller.anotar(v, a.carro, juego.pista.tipo, juego.nivel, suman: juego.castigo > 0, choques: a.crono.ultimosChoques) { fiesta = 4 }
         }
         turnoTablero += 1
         guard turnoTablero % 3 == 1 else { return }
-        let record = Taller.record(juego.pista.tipo, juego.nivel)?.tiempo, meta = juego.pista.tipo == .reto ? Taller.reto?.tiempo : nil
+        let record = Taller.record(juego.pista.tipo, juego.nivel, suman: juego.castigo > 0)?.tiempo, meta = juego.pista.tipo == .reto ? Taller.reto?.tiempo : nil
         let lineas = juego.autos.enumerated().map { i, a -> String in
             var t = juego.autos.count > 1 ? "J\(i + 1)  " : ""
             if a.piloto { return t + (juego.autos.count > 1 ? "Maneja solo hasta que aceleres" : "Toca una tecla para correr contra el reloj") }
             if a.trompo { return t + "¡Trompo!" }
-            t += a.crono.inicio.map { Cronometro.texto(a.tiempo - $0) } ?? "Cruza la meta para empezar"
+            t += a.crono.corrido(a.tiempo).map(Cronometro.texto) ?? "Cruza la meta para empezar"
             if let u = a.crono.ultima { t += "   última " + Cronometro.texto(u) }
-            if juego.autos.count > 1 { return t }
+            if juego.autos.count > 1 { return t + (a.crono.inicio == nil ? "" : "   ✕\(a.crono.choques)") }
             if let record { t += "   mejor " + Cronometro.texto(record) }
             if let meta { t += "   reto " + Cronometro.texto(meta) }
+            if a.crono.inicio != nil {
+                let n = a.crono.choques
+                t += "\n" + (n == 0 ? "Sin choques" : Cronometro.contados(n) + (juego.castigo > 0 ? ": +\(Int(juego.castigo) * n) s" : ""))
+                if a.crono.ultima != nil { t += "   ·   la última, " + Cronometro.contados(a.crono.ultimosChoques) }
+            }
             return t
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         tablero.string = lineas.joined(separator: "\n")
-        tablero.foregroundColor = (fiesta > 0 ? color(0x5CFF9A) : .white).cgColor
+        tablero.foregroundColor = (golpe > 0 ? color(0xFF6B5E) : fiesta > 0 ? color(0x5CFF9A) : .white).cgColor
         CATransaction.commit()
     }
 

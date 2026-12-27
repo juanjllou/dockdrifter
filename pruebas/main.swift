@@ -334,11 +334,11 @@ comprobar(peor < 120 && z.autos[0].humo.count < 90, "el piloto no se queda atasc
 
 // Las pistas: con muro, con carros más pequeños y fáciles de completar.
 /// Alguien que apenas empieza: teclas enteras, ve el carro con 0,23 s de atraso y casi nunca suelta el gas.
-func principiante(_ t: Pista.Tipo, _ carro: Carro, _ nivel: Nivel, gira: Bool = true) -> (vueltas: Int, afuera: Int, quieto: Int) {
-    let p = nuevo(t).pista, c = p.centro
+func principiante(_ p: Pista, _ carro: Carro, _ nivel: Nivel, gira: Bool = true, segundos: Int = 45) -> (vueltas: Int, afuera: Int, quieto: Int) {
+    let c = p.centro
     var j = Juego(carros: [carro], pista: p, salida: Punto(x: 735, y: 30), nivel: nivel), visto: [(Punto, Double, Double)] = []
     var mando = Mando(acelerar: true), k = -1, vueltas = 0, antes: Double?, afuera = 0, quieto = 0
-    for q in 0..<(45 * 60) {
+    for q in 0..<(segundos * 60) {
         let a = j.autos[0]
         visto.append((a.punto, a.velocidad > 50 ? atan2(a.vy, a.vx) : a.rumbo, a.velocidad))
         if q % 7 == 0 && gira && !a.saliendo {
@@ -357,11 +357,11 @@ func principiante(_ t: Pista.Tipo, _ carro: Carro, _ nivel: Nivel, gira: Bool = 
     return (vueltas, afuera, quieto)
 }
 for t in [Pista.Tipo.ovalo, .ocho, .montana, .mia] {
-    let todos = Carro.todos.map { principiante(t, $0, .facil) }
+    let todos = Carro.todos.map { principiante(nuevo(t).pista, $0, .facil) }
     comprobar(todos.allSatisfy { $0.vueltas >= 2 && $0.afuera == 0 && $0.quieto < 60 }, "un principiante completa la pista con cualquier carro · \(t.nombre) \(todos.map(\.vueltas))")
-    comprobar(principiante(t, Carro.todos[0], .facil, gira: false).vueltas >= 2, "en Fácil, con solo el gas también se llega · \(t.nombre)")
+    comprobar(principiante(nuevo(t).pista, Carro.todos[0], .facil, gira: false).vueltas >= 2, "en Fácil, con solo el gas también se llega · \(t.nombre)")
     for nivel in [Nivel.medio, .pro] {
-        let r = Carro.todos.map { principiante(t, $0, nivel) }
+        let r = Carro.todos.map { principiante(nuevo(t).pista, $0, nivel) }
         comprobar(r.allSatisfy { $0.afuera == 0 && $0.quieto < 300 }, "el muro no deja salir ni atrapa · \(nivel.nombre) · \(t.nombre) \(r.map(\.quieto).max()!)")
     }
 }
@@ -405,8 +405,8 @@ comprobar(corte.cambio(ahora: "10.0.0.2", antes: nil, abierto: false) == .abrir,
 comprobar(corte.cambio(ahora: "10.0.0.7", antes: "10.0.0.2", abierto: true) == .abrir, "con otra dirección se abre otra vez")
 
 // Un pulgar en el teléfono: ve tarde, corrige de más y no cae donde quiere. En Fácil no puede vivir contra el muro.
-func pulgar(_ t: Pista.Tipo, _ carro: Carro) -> (vueltas: Int, muro: Double) {
-    let p = nuevo(t).pista, c = p.centro
+func pulgar(_ p: Pista, _ carro: Carro) -> (vueltas: Int, muro: Double) {
+    let c = p.centro
     var j = Juego(carros: [carro], pista: p, salida: Punto(x: 735, y: 30)), visto: [(Punto, Double, Double)] = []
     var k = -1, x = 0.0, meta = 0.0, vueltas = 0, antes: Double?, muro = 0, azar: UInt64 = 77
     for q in 0..<2700 {
@@ -429,7 +429,7 @@ func pulgar(_ t: Pista.Tipo, _ carro: Carro) -> (vueltas: Int, muro: Double) {
     return (vueltas, Double(muro) / 27)
 }
 for t in [Pista.Tipo.ovalo, .ocho, .montana, .mia] {
-    let r = Carro.todos.map { pulgar(t, $0) }
+    let r = Carro.todos.map { pulgar(nuevo(t).pista, $0) }
     comprobar(r.allSatisfy { $0.vueltas >= 2 && $0.muro < 25 }, "con un pulgar torpe, en Fácil el carro va por la calle · \(t.nombre) (muro \(r.map { Int($0.muro) }) %)")
 }
 var conFreno = Juego(carros: [Carro.todos[0]], pista: nuevo(.ovalo).pista, salida: Punto(x: 735, y: 30)), deLado = [0, 0]
@@ -441,5 +441,107 @@ for q in 0..<1200 {
     if conFreno.autos[0].derrapando { deLado[q / 600] += 1 }
 }
 comprobar(deLado[1] > 100 && deLado[1] > deLado[0], "en Fácil el freno de mano sigue soltando la cola \(deLado)")
+
+// Choques: se cuentan por vuelta y, si uno quiere, cada uno suma un segundo.
+/// Da vueltas a mano, solo con el gas, y devuelve cada vuelta con sus choques.
+func vueltas(_ t: Pista.Tipo, _ objetos: [Objeto], castigo: Double, piloto: Bool = false) -> [(tiempo: Double, choques: Int)] {
+    var j = Juego(carros: [Carro.todos[0]], pista: nuevo(t).pista, objetos: objetos, salida: Punto(x: 735, y: 30), castigo: castigo), r: [(Double, Int)] = []
+    for _ in 0..<(40 * 60) {
+        j.autos[0].piloto = piloto || j.autos[0].saliendo
+        j.autos[0].mando = Mando(acelerar: true)
+        j.avanzar(1.0 / 60)
+        if let u = j.autos[0].crono.ultima, u != r.last?.0 { r.append((u, j.autos[0].crono.ultimosChoques)) }
+    }
+    return r
+}
+let calle = nuevo(.ovalo).pista, choque = calle.centro[calle.centro.count / 4]
+let muralla = [Objeto(tipo: .llantas, x: choque.x, y: choque.y)], conito = [Objeto(tipo: .cono, x: choque.x, y: choque.y)]
+let limpias = vueltas(.ovalo, [], castigo: 0), golpeadas = vueltas(.ovalo, muralla, castigo: 0), caras = vueltas(.ovalo, muralla, castigo: 1)
+comprobar(limpias.count >= 2 && limpias.allSatisfy { $0.choques == 0 }, "manejando limpio no hay choques \(limpias.map(\.choques))")
+comprobar(!golpeadas.isEmpty && golpeadas.allSatisfy { (1...4).contains($0.choques) }, "estrellarse contra las llantas cuenta, y un golpe es uno solo \(golpeadas.map(\.choques))")
+comprobar(golpeadas.count == caras.count && zip(golpeadas, caras).allSatisfy { abs($1.tiempo - $0.tiempo - Double($0.choques)) < 1e-6 && $0.choques == $1.choques }, "si suman, cada choque vale un segundo exacto; si no, el tiempo no cambia")
+comprobar(vueltas(.ovalo, conito, castigo: 0).reduce(0) { $0 + $1.choques } == 1, "un cono tumbado cuenta una vez, no cada vez que se pisa")
+comprobar(vueltas(.ovalo, muralla, castigo: 1, piloto: true).isEmpty, "el piloto automático no suma choques")
+var marcador = Cronometro()
+marcador.castigo = 1
+marcador.chocar()
+comprobar(marcador.choques == 0 && marcador.corrido(5) == nil, "antes de la meta no se cuentan")
+comprobar(Cronometro.contados(0) == "sin choques" && Cronometro.contados(1) == "1 choque" && Cronometro.contados(4) == "4 choques", "los choques se leen bien")
+let conGolpes = Reto(centro: reto.centro, angosta: true, objetos: [], tiempo: 14, carro: "gt", choques: 3, suman: true)
+comprobar(Reto(mensaje: conGolpes.codigo)?.choques == 3 && Reto(mensaje: conGolpes.codigo)?.suman == true && leido?.choques == 0 && leido?.suman == false, "el reto dice cuántos choques tuvo y si sumaban")
+
+// La biblioteca. Las que vienen con el juego se pueden correr de verdad, en la pantalla de un portátil y en una grande.
+var informe = [[(Bool, String)]](repeating: [], count: PistaLista.todas.count)
+let candado = NSLock()
+DispatchQueue.concurrentPerform(iterations: PistaLista.todas.count) { q in
+    let l = PistaLista.todas[q]
+    var r: [(Bool, String)] = []
+    for (w, h) in [(1470.0, 956.0), (2560.0, 1080.0)] {
+        let p = Pista(.mia, ancho: w, alto: h, piso: 80, techo: 30, guia: l.guia, angosta: l.angosta), donde = "\(l.nombre) · \(Int(w))×\(Int(h))"
+        r.append((p.centro.allSatisfy { $0.x > p.medioAncho && $0.x < w - p.medioAncho && $0.y > 80 + p.medioAncho * 0.9 && $0.y < h - 30 - p.medioAncho * 0.9 }, "cabe en la pantalla · " + donde))
+        // En una pantalla grande la vuelta es más larga.
+        let f = Carro.todos.map { principiante(p, $0, .facil, segundos: w > 2000 ? 100 : 45) }, d = Carro.todos.map { pulgar(p, $0) }
+        r.append((f.allSatisfy { $0.vueltas >= 1 && $0.afuera == 0 && $0.quieto < 60 }, "un principiante la completa con cualquier carro · \(donde) \(f.map(\.vueltas))"))
+        r.append((d.allSatisfy { $0.muro < 35 }, "con el pulgar va por la calle · \(donde) (muro \(d.map { Int($0.muro) }) %)"))
+        let s = [Nivel.medio, .pro].flatMap { n in ["rayo", "formula", "helados"].map { principiante(p, Carro.con(id: $0), n) } }
+        r.append((s.allSatisfy { $0.afuera == 0 && $0.quieto < 300 }, "en Medio y Pro nadie se sale ni queda atrapado · \(donde) \(s.map(\.quieto).max()!)"))
+        let solos = Carro.todos.map { c -> Int in
+            var j = Juego(carros: [c], pista: p, salida: Punto(x: w / 2, y: 30)), zonas = Set<Int>()
+            correr(&j, 40) { zonas.insert($0.pista.cercano($0.autos[0].punto).indice * 12 / p.centro.count) }
+            return zonas.count
+        }
+        r.append((solos.allSatisfy { $0 == 12 }, "el piloto automático le da la vuelta · \(donde)"))
+    }
+    candado.lock(); informe[q] = r; candado.unlock()
+}
+for r in informe.joined() { comprobar(r.0, r.1) }
+
+// Lo guardado: la pista que ya existía no se pierde, y borrar una no toca las otras.
+let cajon = "dockdrifter-pruebas-\(UUID().uuidString)", prueba = UserDefaults(suiteName: cajon)!
+Taller.caja = prueba
+comprobar(Taller.mias.isEmpty && Taller.activa.isEmpty, "sin pistas dibujadas la biblioteca empieza vacía")
+prueba.set(trazo.map { [$0.x, $0.y] }, forKey: "trazo")
+prueba.set(Data(#"[{"tipo":"cono","x":0.5,"y":0.25,"rumbo":0}]"#.utf8), forKey: "objetos-mia")
+prueba.set(21.5, forKey: "vuelta-mia"); prueba.set("gt", forKey: "vuelta-carro-mia")
+prueba.set(33.25, forKey: "vuelta-mia-1"); prueba.set("copa", forKey: "vuelta-carro-mia-1")
+comprobar(Taller.mias.count == 1 && Taller.forma().trazo.count == trazo.count && Taller.objetos(.mia, 1, 1).count == 1, "la pista de antes pasa a la biblioteca con sus conos")
+comprobar(Taller.record(.mia, .facil)?.tiempo == 21.5 && Taller.record(.mia, .facil)?.carro == "gt" && Taller.record(.mia, .medio)?.tiempo == 33.25 && Taller.record(.mia, .pro) == nil, "y con el tiempo de cada nivel")
+let primera = Taller.activa
+Taller.nueva()
+comprobar(Taller.activa.isEmpty && Taller.mias.count == 1 && Taller.objetos(.mia, 1, 1).isEmpty && Taller.record(.mia, .facil) == nil, "una pista nueva empieza en blanco y no entra hasta dibujarla")
+Taller.dibujar(trazo.reversed())
+Taller.guardar([Objeto(tipo: .turbo, x: 0.2, y: 0.2)], .mia, 1, 1)
+Taller.anotar(9.5, Carro.todos[0], .mia, .facil)
+let segunda = Taller.activa
+comprobar(Taller.mias.map(\.nombre) == ["Mi pista", "Mi pista 2"] && segunda != primera && Taller.record(.mia, .facil, primera)?.tiempo == 21.5 && Taller.record(.mia, .facil)?.tiempo == 9.5, "cada pista tiene su nombre y sus tiempos")
+Taller.bautizar(segunda, "  La   del\nbarrio  "); Taller.bautizar(primera, "   ")
+comprobar(Taller.mias.map(\.nombre) == ["Mi pista", "La del barrio"], "se le cambia el nombre, y uno vacío no cuenta")
+Taller.dibujar(trazo)
+comprobar(Taller.mias.count == 2 && Taller.record(.mia, .facil) == nil && Taller.record(.mia, .facil, primera)?.tiempo == 21.5, "volver a dibujar una solo borra los tiempos de esa")
+Taller.activa = primera
+Taller.borrar(segunda)
+comprobar(Taller.activa == primera && Taller.mias.count == 1 && Taller.objetos(.mia, 1, 1).count == 1 && prueba.object(forKey: "objetos-mia-" + segunda) == nil, "borrar otra no toca la que estás usando")
+Taller.reto = reto; Taller.guardar(reto.objetos, .reto, 1, 1)
+Taller.quedarseConElReto()
+comprobar(Taller.mia?.nombre == "Pista de un amigo" && Taller.mia?.angosta == true && Taller.objetos(.mia, 1, 1).count == 2 && Taller.forma().trazo.count > 40, "la pista de un amigo se puede guardar")
+Taller.borrarReto()
+comprobar(Taller.reto == nil && Taller.objetos(.reto, 1, 1).isEmpty && Taller.mias.count == 2, "borrar el reto deja la copia guardada")
+Taller.activa = "bota"
+Taller.anotar(15, Carro.todos[0], .mia, .pro)
+comprobar(Taller.nombre == "La Bota" && Taller.forma().trazo.isEmpty && !Taller.forma().guia.isEmpty && Taller.record(.mia, .pro, "bota")?.tiempo == 15, "una de las listas guarda tus tiempos")
+Taller.borrar("bota")
+comprobar(Taller.activa == "bota" && Taller.record(.mia, .pro)?.tiempo == 15, "las que vienen con el juego no se borran")
+for m in Taller.mias { Taller.borrar(m.id) }
+Taller.activa = primera
+comprobar(Taller.mias.isEmpty && Taller.activa.isEmpty, "borrada la última, la pista de antes no revive")
+Taller.anotar(20, Carro.todos[0], .ovalo, .facil, choques: 2)
+Taller.anotar(22, Carro.todos[1], .ovalo, .facil, suman: true, choques: 1)
+comprobar(Taller.record(.ovalo, .facil)?.tiempo == 20 && Taller.record(.ovalo, .facil)?.choques == 2 && Taller.record(.ovalo, .facil, suman: true)?.tiempo == 22 && Taller.record(.ovalo, .facil, suman: true)?.choques == 1, "los tiempos con choques sumados van aparte")
+prueba.set(18.0, forKey: "vuelta-ocho")
+comprobar(Taller.record(.ocho, .facil)?.tiempo == 18 && Taller.record(.ocho, .facil)?.choques == nil, "un tiempo de antes sigue valiendo, sin inventarle choques")
+Taller.olvidarRecord(.ovalo)
+comprobar(Taller.record(.ovalo, .facil) == nil && Taller.record(.ovalo, .facil, suman: true) == nil, "al volver a dibujar se borran los dos")
+comprobar(Set(PistaLista.todas.map(\.id)).count == PistaLista.todas.count, "cada pista lista tiene su propio nombre interno")
+prueba.removePersistentDomain(forName: cajon)
 
 exit(fallas == 0 ? 0 : 1)

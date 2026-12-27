@@ -30,7 +30,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.title = "DockDrifter"
         menu.isReleasedWhenClosed = false
         menu.delegate = self
-        menu.contentViewController = NSHostingController(rootView: Menu(alto: pantalla.visibleFrame.height - 30, s: seleccion, pistaDe: { [unowned self] in self.pista($0) },
+        menu.contentViewController = NSHostingController(rootView: Menu(alto: pantalla.visibleFrame.height - 30, s: seleccion, pistaDe: { [unowned self] in self.pista($0, $1) },
                                                                        arrancar: { [unowned self] in self.jugar() },
                                                                        editar: { [unowned self] in self.editar($0) },
                                                                        compartir: { [unowned self] in self.compartir($0) },
@@ -74,7 +74,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         turno += 1
         guard seleccion.control == .telefono, turno % 6 == 0 else { return }
         for (i, a) in j.autos.enumerated() {
-            telefono.contar(i, velocidad: a.velocidad, derrapa: a.derrapando, vuelta: a.crono.inicio.map { Cronometro.texto(a.tiempo - $0) } ?? "")
+            telefono.contar(i, velocidad: a.velocidad, derrapa: a.derrapando, vuelta: a.crono.corrido(a.tiempo).map { Cronometro.texto($0) + (a.crono.choques > 0 ? "  ✕\(a.crono.choques)" : "") } ?? "")
         }
     }
 
@@ -90,7 +90,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func mostrarMenu() {
         let abierta = escena != nil
         cerrarTotal()
-        seleccion.version += 1
+        seleccion.volverDelEditor()
         let c = seleccion.escogidos[0]
         if abierta { moverPuerta(segundos: 0.5, { Arte.garaje(c, puerta: 1 - $0) }) } else { ponerIcono(Arte.garaje(c, puerta: 0)) }
         NSApp.activate(ignoringOtherApps: true)
@@ -131,11 +131,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     // MARK: Pantalla y Dock
 
-    private func pista(_ t: Pista.Tipo) -> Pista {
-        let f = pantalla.frame, v = pantalla.visibleFrame
-        let reto = t == .reto ? Taller.reto : nil
-        return Pista(t, ancho: f.width, alto: f.height, piso: v.minY - f.minY, techo: f.maxY - v.maxY,
-                     trazo: reto?.centro ?? Taller.trazo, angosta: reto?.angosta ?? false)
+    /// `id`: una de la biblioteca; sin él, la escogida.
+    private func pista(_ t: Pista.Tipo, _ id: String? = nil) -> Pista {
+        let f = pantalla.frame, v = pantalla.visibleFrame, r = t == .reto ? Taller.reto : nil
+        let (trazo, guia, angosta) = t == .mia ? Taller.forma(id) : (r?.centro ?? [], [], r?.angosta ?? false)
+        return Pista(t, ancho: f.width, alto: f.height, piso: v.minY - f.minY, techo: f.maxY - v.maxY, trazo: trazo, guia: guia, angosta: angosta)
     }
 
     private func recordarIcono() {
@@ -187,7 +187,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         cerrarTotal()
         menu.orderOut(nil)
         let p = pista(seleccion.pista), (desde, rumbo) = salida()
-        let e = Escena(Juego(carros: seleccion.escogidos, pista: p, objetos: Taller.objetos(p.tipo, p.ancho, p.alto), salida: desde, rumbo: rumbo, nivel: seleccion.nivelDe(p.tipo)), puesto: puesto(), rumbo: rumbo)
+        let e = Escena(Juego(carros: seleccion.escogidos, pista: p, objetos: Taller.objetos(p.tipo, p.ancho, p.alto), salida: desde, rumbo: rumbo, nivel: seleccion.nivelDe(p.tipo), castigo: seleccion.sumanEn(p.tipo) ? 1 : 0), puesto: puesto(), rumbo: rumbo)
         e.alTeclear = { [weak self] in self?.tecla($0, $1) }
         let w = VentanaTotal(pantalla, vista: e, recibeMouse: true)
         escena = e
@@ -292,15 +292,16 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Abre el menú de compartir del Mac con la imagen y el código. Nada se envía hasta que la persona escoge a quién.
     private func compartir(_ t: Pista.Tipo) {
-        let nivel = seleccion.nivelDe(t)
-        guard let r = Taller.record(t, nivel), let vista = menu.contentView else { return }
+        let nivel = seleccion.nivelDe(t), suman = seleccion.sumanEn(t)
+        guard let r = Taller.record(t, nivel, suman: suman), let vista = menu.contentView else { return }
         let p = pista(t), c = Carro.con(id: r.carro)
         let objetos = Taller.objetos(t, 1, 1)
-        let reto = Reto(centro: p.centro.map { Punto(x: $0.x / p.ancho, y: $0.y / p.alto) }, angosta: t == .montana || (t == .reto && Taller.reto?.angosta == true),
-                        objetos: objetos, tiempo: r.tiempo, carro: c.id, nivel: nivel)
+        let reto = Reto(centro: p.centro.map { Punto(x: $0.x / p.ancho, y: $0.y / p.alto) }, angosta: p.angosta,
+                        objetos: objetos, tiempo: r.tiempo, carro: c.id, nivel: nivel, choques: r.choques ?? 0, suman: suman)
+        let golpes = r.choques.map { ", " + Cronometro.contados($0) } ?? ""
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("DockDrifter-reto.png")
-        try? NSBitmapImageRep(cgImage: Arte.postal(p, c, r.tiempo, nivel)).representation(using: .png, properties: [:])?.write(to: f)
-        let texto = "Hice \(Cronometro.texto(r.tiempo)) s en DockDrifter, nivel \(nivel.nombre). ¿Me ganas? Copia este mensaje y toca «Pegar reto»:\n\(reto.codigo)"
+        try? NSBitmapImageRep(cgImage: Arte.postal(p, c, r.tiempo, nivel, golpes)).representation(using: .png, properties: [:])?.write(to: f)
+        let texto = "Hice \(Cronometro.texto(r.tiempo)) s en DockDrifter, nivel \(nivel.nombre)\(golpes). ¿Me ganas? Copia este mensaje y toca «Pegar reto»:\n\(reto.codigo)"
         NSSharingServicePicker(items: [texto, f]).show(relativeTo: NSRect(x: 230, y: 60, width: 1, height: 1), of: vista, preferredEdge: .maxY)
     }
 
@@ -315,7 +316,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         Taller.olvidarRecord(.reto)
         seleccion.pista = .reto
         seleccion.version += 1
-        seleccion.aviso = "¡Reto listo! Tienes que bajar de \(Cronometro.texto(r.tiempo)) s en \(r.nivel.nombre)."
+        seleccion.aviso = "¡Reto listo! Tienes que bajar de \(Cronometro.texto(r.tiempo)) s en \(r.nivel.nombre)." + (r.suman ? " Cada choque suma 1 s." : "")
     }
 
     // MARK: Editor
@@ -323,13 +324,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func editar(_ t: Pista.Tipo) {
         cerrarTotal()
         menu.orderOut(nil)
-        let ed = Editor(tipo: t, tamano: pantalla.frame.size) { [unowned self] _ in self.pista(t) }
+        let ed = Editor(tipo: t, tamano: pantalla.frame.size) { [unowned self] in self.pista(t) }
         ed.alSalir = { [weak self] in self?.mostrarMenu() }
         let w = VentanaTotal(pantalla, vista: ed, recibeMouse: true)
         total = w
         w.makeKeyAndOrderFront(nil)
         w.makeFirstResponder(ed)
-        let v = NSHostingView(rootView: BarraEditor(estado: ed.estado, dibuja: t == .mia, limpiar: { [weak ed] in ed?.limpiar() },
+        let v = NSHostingView(rootView: BarraEditor(estado: ed.estado, dibuja: t == .mia && Taller.lista == nil, limpiar: { [weak ed] in ed?.limpiar() },
                                                     listo: { [weak self] in self?.mostrarMenu() }))
         let tam = v.fittingSize, area = pantalla.visibleFrame
         let b = NSPanel(contentRect: NSRect(x: area.midX - tam.width / 2, y: area.maxY - tam.height - 12, width: tam.width, height: tam.height),

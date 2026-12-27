@@ -1,45 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Lo que el jugador armó: su pista y los objetos de cada pista. Se guarda de 0 a 1 para que sirva en cualquier pantalla.
-struct Taller {
-    private struct Guardado: Codable { var tipo: String; var x, y, rumbo: Double }
-    private static let caja = UserDefaults.standard
-
-    static var trazo: [Punto] {
-        get { (caja.array(forKey: "trazo") as? [[Double]] ?? []).filter { $0.count == 2 }.map { Punto(x: $0[0], y: $0[1]) } }
-        set { caja.set(newValue.map { [$0.x, $0.y] }, forKey: "trazo") }
-    }
-    static func objetos(_ t: Pista.Tipo, _ ancho: Double, _ alto: Double) -> [Objeto] {
-        guard let d = caja.data(forKey: "objetos-" + t.rawValue), let g = try? JSONDecoder().decode([Guardado].self, from: d) else { return [] }
-        return g.compactMap { o in Objeto.Tipo(rawValue: o.tipo).map { Objeto(tipo: $0, x: o.x * ancho, y: o.y * alto, rumbo: o.rumbo) } }
-    }
-    static func guardar(_ o: [Objeto], _ t: Pista.Tipo, _ ancho: Double, _ alto: Double) {
-        let g = o.map { Guardado(tipo: $0.tipo.rawValue, x: $0.x / ancho, y: $0.y / alto, rumbo: $0.rumbo) }
-        caja.set(try? JSONEncoder().encode(g), forKey: "objetos-" + t.rawValue)
-    }
-
-    // Mejor vuelta de cada pista. Si la pista cambia, el tiempo ya no vale; por eso los de antes de los muros ("tiempo-") no cuentan.
-    private static func clave(_ t: Pista.Tipo, _ n: Nivel) -> String { t.rawValue + (n == .facil ? "" : "-\(n.rawValue)") }
-    static func record(_ t: Pista.Tipo, _ n: Nivel) -> (tiempo: Double, carro: String)? {
-        let v = caja.double(forKey: "vuelta-" + clave(t, n))
-        return v > 0 ? (v, caja.string(forKey: "vuelta-carro-" + clave(t, n)) ?? "rayo") : nil
-    }
-    /// true si es la mejor hasta ahora en ese nivel.
-    @discardableResult static func anotar(_ v: Double, _ c: Carro, _ t: Pista.Tipo, _ n: Nivel) -> Bool {
-        if let r = record(t, n), r.tiempo <= v { return false }
-        caja.set(v, forKey: "vuelta-" + clave(t, n))
-        caja.set(c.id, forKey: "vuelta-carro-" + clave(t, n))
-        return true
-    }
-    static func olvidarRecord(_ t: Pista.Tipo) { for n in Nivel.allCases { caja.removeObject(forKey: "vuelta-" + clave(t, n)) } }
-
-    static var reto: Reto? {
-        get { caja.string(forKey: "reto").flatMap { Reto(mensaje: $0) } }
-        set { caja.set(newValue?.codigo, forKey: "reto") }
-    }
-}
-
 final class EstadoEditor: ObservableObject {
     enum Herramienta: Hashable { case dibujar, poner(Objeto.Tipo), borrar }
     @Published var herramienta: Herramienta
@@ -54,7 +15,7 @@ final class EstadoEditor: ObservableObject {
 final class Editor: NSView {
     let tipo: Pista.Tipo
     let estado: EstadoEditor
-    private let hacerPista: ([Punto]) -> Pista
+    private let hacerPista: () -> Pista
     private(set) var pista: Pista
     private(set) var objetos: [Objeto]
     private var alEntrar: [Objeto]
@@ -62,13 +23,13 @@ final class Editor: NSView {
     private var agarrado: Int?, movido = false
     var alSalir: (() -> Void)?
 
-    init(tipo: Pista.Tipo, tamano: NSSize, hacerPista: @escaping ([Punto]) -> Pista) {
+    init(tipo: Pista.Tipo, tamano: NSSize, hacerPista: @escaping () -> Pista) {
         self.tipo = tipo
         self.hacerPista = hacerPista
-        pista = hacerPista(Taller.trazo)
+        pista = hacerPista()
         objetos = Taller.objetos(tipo, tamano.width, tamano.height)
         alEntrar = objetos
-        estado = EstadoEditor(dibuja: tipo == .mia)
+        estado = EstadoEditor(dibuja: tipo == .mia && Taller.lista == nil)
         super.init(frame: NSRect(origin: .zero, size: tamano))
     }
     required init?(coder: NSCoder) { nil }
@@ -148,9 +109,8 @@ final class Editor: NSView {
     override func mouseUp(with e: NSEvent) {
         if estado.herramienta == .dibujar {
             if let nueva = Pista.desdeTrazo(crudo) {
-                Taller.trazo = nueva.map { Punto(x: $0.x / bounds.width, y: $0.y / bounds.height) }
-                pista = hacerPista(Taller.trazo)
-                Taller.olvidarRecord(tipo)
+                Taller.dibujar(nueva.map { Punto(x: $0.x / bounds.width, y: $0.y / bounds.height) })
+                pista = hacerPista()
                 estado.aviso = "¡Lista! Vuelve a dibujar para cambiarla, o ponle conos y bloqueos."
             } else {
                 estado.aviso = "Muy corta: dibuja una vuelta más grande."

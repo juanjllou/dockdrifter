@@ -517,7 +517,7 @@ enum Arte {
     }
 
     /// La imagen que se comparte: la pista, el carro y el tiempo.
-    static func postal(_ p: Pista, _ c: Carro, _ tiempo: Double, _ nivel: Nivel) -> CGImage {
+    static func postal(_ p: Pista, _ c: Carro, _ tiempo: Double, _ nivel: Nivel, _ golpes: String = "") -> CGImage {
         imagen(1080, 1080, escala: 1) {
             NSGradient(starting: color(0x0D1018), ending: color(0x243250))!.draw(in: NSRect(x: 0, y: 0, width: 1080, height: 1080), angle: 90)
             func texto(_ t: String, _ tam: Double, _ y: Double, _ tinta: NSColor, _ peso: NSFont.Weight = .bold) {
@@ -534,7 +534,7 @@ enum Arte {
             NSGraphicsContext.restoreGraphicsState()
             retrato(c).draw(in: NSRect(x: 540 - 124, y: 290, width: 248, height: 136))
             texto(Cronometro.texto(tiempo) + " s", 130, 130, .white, .heavy)
-            texto("Nivel \(nivel.nombre) · ¿Me ganas?", 52, 55, color(0x9DB4E0))
+            texto("Nivel \(nivel.nombre)\(golpes) · ¿Me ganas?", golpes.isEmpty ? 52 : 38, 55, color(0x9DB4E0))
         }
     }
 
