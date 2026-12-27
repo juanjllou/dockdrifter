@@ -1,3 +1,4 @@
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// Lo que se escoge antes de arrancar. Se recuerda para la próxima vez.
@@ -9,6 +10,11 @@ final class Seleccion: ObservableObject {
     @Published var nivel: Nivel { didSet { caja.set(nivel.rawValue, forKey: "nivel") } }
     @Published var eligiendo = 0
     @Published var aviso = ""
+    /// Siempre empieza en teclado: el teléfono y los AirPods se prenden solo cuando alguien los escoge.
+    @Published var control = Control.teclado { didSet { if control != oldValue { alCambiarControl?(control) } } }
+    @Published var enlace: String?      // la página del teléfono
+    @Published var estado = ""
+    var alCambiarControl: ((Control) -> Void)?
     @Published var version = 0          // sube al volver del editor, para redibujar las muestras
 
     init() {
@@ -47,6 +53,39 @@ struct Menu: View {
                 }
                 .contentShape(Rectangle())
         }.buttonStyle(.plain)
+    }
+
+    private func codigo(_ enlace: String) -> NSImage? {
+        let f = CIFilter.qrCodeGenerator()
+        f.message = Data(enlace.utf8)
+        guard let i = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)), let g = CIContext().createCGImage(i, from: i.extent) else { return nil }
+        return NSImage(cgImage: g, size: i.extent.size)
+    }
+
+    @ViewBuilder private var conQue: some View {
+        HStack(spacing: 12) {
+            Text("Manejar con").font(.title2.bold())
+            Picker("", selection: $s.control) { ForEach(Control.allCases, id: \.self) { Text($0.nombre).tag($0) } }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            if s.control == .teclado { Text("Teclado, tu teléfono o tus AirPods.").font(.callout).foregroundStyle(.secondary) }
+        }
+        if s.control != .teclado {
+            HStack(spacing: 14) {
+                if s.control == .telefono, let e = s.enlace, let q = codigo(e) {
+                    Image(nsImage: q).interpolation(.none).resizable().frame(width: 132, height: 132).padding(8)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 10)).accessibilityLabel("Código para abrir el control en el teléfono")
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(s.estado).font(.callout.bold()).fixedSize(horizontal: false, vertical: true)
+                    if s.dos { Text("Maneja el jugador 2.").font(.callout).foregroundStyle(.secondary) }
+                    if s.control == .telefono {
+                        Text("No instala nada en el teléfono y no sale a internet. En redes de oficina o colegio puede estar bloqueado: usa la zona Wi-Fi de tu teléfono.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+            }.padding(12).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+        }
     }
 
     private func marca(_ id: String) -> String? {
@@ -107,6 +146,7 @@ struct Menu: View {
                 }.pickerStyle(.segmented).labelsHidden().fixedSize().disabled(s.pista == .reto)
                 Text(s.nivelDe(s.pista).explicacion).font(.callout).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             }
+            conQue
             Text("Escoge dónde").font(.title2.bold())
             HStack(spacing: 9) {
                 ForEach(Pista.Tipo.allCases.filter { $0 != .reto || Taller.reto != nil }, id: \.self) { t in

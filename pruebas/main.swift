@@ -252,6 +252,21 @@ comprobar(Reto(mensaje: "hola") == nil && Reto(mensaje: String(reto.codigo.prefi
           && malo("{\"p\":[\(pts)],\"a\":false,\"o\":[[9,1,1,1]],\"t\":900,\"c\":\"x\"}") && malo("{\"p\":[\(pts)],\"a\":false,\"o\":[],\"t\":-5,\"c\":\"x\"}"),
           "un reto dañado o tramposo se rechaza")
 
+// Teléfono y AirPods.
+comprobar(Mando(telefono: "-0.50,5") == Mando(giro: -0.5, acelerar: true, frenoDeMano: true) && Mando(telefono: "0.00,0") == Mando() && Mando(telefono: "1.00,2") == Mando(giro: 1, frenar: true), "el teléfono manda giro, gas, freno y freno de mano")
+comprobar(["", ",", "0.5", "2,1", "-1.01,1", "nan,1", "inf,1", "0x1,1", "1e0,1", "0.5,8", "0.5,-1", "0.5,11", "0.5,1,1", " 0.5,1", "0.5,1\n", "0.5,١", String(repeating: "0", count: 500) + ",1"].allSatisfy { Mando(telefono: $0) == nil }, "una orden rara del teléfono se rechaza")
+comprobar(Mando(cabeza: 0.03).giro == 0 && Mando(cabeza: 0.6).giro == -1 && Mando(cabeza: -0.6).giro == 1 && Mando(cabeza: 0.2).giro < -0.3 && Mando(cabeza: 0.2).giro > -0.6 && Mando(cabeza: 0).acelerar, "inclinar la cabeza gira hacia ese lado, sin temblar en el centro")
+comprobar(Mando(giro: 1, frenar: true).junto(Mando(giro: 0.5, acelerar: true)) == Mando(giro: 1, frenar: true) && Mando(frenoDeMano: true).junto(Mando(cabeza: 0)) == Mando(acelerar: true, frenoDeMano: true), "el teclado ayuda al otro control, y el freno le gana al gas")
+func pide(_ s: String) -> String? { Peticion.ruta(Data(s.utf8)) }
+comprobar(pide("GET /abc HTTP/1.1\r\nHost: x\r\n\r\n") == "abc" && ["POST /abc HTTP/1.1\r\n", "GET abc HTTP/1.1\r\n", "GET /abc", "", "GET /a b HTTP/1.1\r\n"].allSatisfy { pide($0) == nil } && Peticion.ruta(Data([0xff, 0xfe, 0x00])) == nil, "solo se atiende una petición web sencilla")
+let claves = Set((0..<500).map { _ in Peticion.clave() })
+comprobar(claves.count == 500 && claves.allSatisfy { $0.count == 32 }, "la clave del teléfono cambia cada vez")
+var conCabeza = aMano()
+conCabeza.autos[0].mando = Mando(cabeza: 0.25)
+let rumboAntes = conCabeza.autos[0].rumbo
+correr(&conCabeza, 1)
+comprobar(conCabeza.autos[0].rumbo < rumboAntes - 0.3 && conCabeza.autos[0].velocidad > 150, "con la cabeza a la derecha el carro acelera y dobla a la derecha")
+
 // El piloto se zafa de un bloqueo en la mitad de la pista.
 let bloqueos = [Objeto(tipo: .barrera, x: 1000, y: 700), Objeto(tipo: .llantas, x: 500, y: 300), Objeto(tipo: .barrera, x: 300, y: 600, rumbo: 1.57)]
 var z = nuevo(.ovalo, [Carro.todos[0]], bloqueos), quieto = 0, peor = 0

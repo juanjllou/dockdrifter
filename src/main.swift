@@ -12,6 +12,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let icono = NSImageView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
     private var puerta: Timer?
     private var teclas = Set<UInt16>()
+    private let telefono = Telefono(), cabeza = Cabeza()
     private var parqueando = false
     private var activada = 0.0              // cuándo volvió la app al frente
     private var mouseEnDock: Double?        // donde se hizo clic en el icono: de ahí sale el carro
@@ -33,7 +34,21 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                                                        compartir: { [unowned self] in self.compartir($0) },
                                                                        pegarReto: { [unowned self] in self.pegarReto() }))
         menu.center()
+        seleccion.alCambiarControl = { [unowned self] in self.usar($0) }
+        telefono.alCambiar = { [unowned self] in self.seleccion.enlace = $0; self.seleccion.estado = $1 }
+        cabeza.alCambiar = { [unowned self] in self.seleccion.estado = $0 }
         jugar()
+    }
+
+    private func usar(_ c: Control) {
+        telefono.apagar()
+        cabeza.apagar()
+        (seleccion.enlace, seleccion.estado) = (nil, "")
+        switch c {
+        case .teclado: break
+        case .telefono: telefono.prender()
+        case .cabeza: cabeza.prender()
+        }
     }
 
     private func crearBarraDeMenus() {
@@ -142,6 +157,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func jugar() {
         cerrarTotal()
+        cabeza.centrar()
         menu.orderOut(nil)
         let p = pista(seleccion.pista), (desde, rumbo) = salida()
         let e = Escena(Juego(carros: seleccion.escogidos, pista: p, objetos: Taller.objetos(p.tipo, p.ancho, p.alto), salida: desde, rumbo: rumbo, nivel: seleccion.nivelDe(p.tipo)), puesto: puesto(), rumbo: rumbo)
@@ -176,7 +192,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func ayuda(_ e: Escena) {
-        let manejo = seleccion.dos ? "J1: flechas + Shift derecho   ·   J2: WASD + Shift izquierdo" : "Flechas o WASD: manejar   ·   Espacio: freno de mano"
+        let manejo = seleccion.control == .telefono ? (seleccion.dos ? "J1: teclado   ·   J2: teléfono" : "Maneja con tu teléfono")
+            : seleccion.control == .cabeza ? (seleccion.dos ? "J1: teclado   ·   J2: AirPods" : "Inclina la cabeza para girar   ·   Espacio: freno de mano") : seleccion.dos ? "J1: flechas + Shift derecho   ·   J2: WASD + Shift izquierdo" : "Flechas o WASD: manejar   ·   Espacio: freno de mano"
         let v = NSHostingView(rootView: Text(manejo + "   ·   P: que maneje solo   ·   R: reiniciar   ·   Parquea en la P (o Esc): cambiar de carro")
             .font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
             .padding(.horizontal, 18).padding(.vertical, 10).background(.black.opacity(0.65), in: Capsule()).fixedSize())
@@ -213,9 +230,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         func hay(_ c: UInt16...) -> Bool { c.contains { teclas.contains($0) } }
         let flechas = Mando(giro: (hay(123) ? 1 : 0) - (hay(124) ? 1 : 0), acelerar: hay(126), frenar: hay(125), frenoDeMano: hay(60))
         let wasd = Mando(giro: (hay(0) ? 1 : 0) - (hay(2) ? 1 : 0), acelerar: hay(13), frenar: hay(1), frenoDeMano: hay(56))
-        if seleccion.dos { return [flechas, wasd] }
-        return [Mando(giro: min(max(flechas.giro + wasd.giro, -1), 1), acelerar: flechas.acelerar || wasd.acelerar,
-                      frenar: flechas.frenar || wasd.frenar, frenoDeMano: hay(49, 56, 60))]
+        let otro = (seleccion.control == .telefono ? telefono.mando : seleccion.control == .cabeza ? cabeza.mando : nil) ?? Mando()
+        if seleccion.dos { return [flechas, seleccion.control == .teclado ? wasd : wasd.junto(otro)] }
+        let m = Mando(giro: min(max(flechas.giro + wasd.giro, -1), 1), acelerar: flechas.acelerar || wasd.acelerar,
+                      frenar: flechas.frenar || wasd.frenar, frenoDeMano: hay(49, 56, 60))
+        return [seleccion.control == .teclado ? m : m.junto(otro)]
     }
 
     private func tecla(_ codigo: UInt16, _ abajo: Bool) {
@@ -223,7 +242,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         teclas.insert(codigo)
         switch codigo {
         case 53: parquear()                     // Esc
-        case 15: escena?.reiniciar()            // R
+        case 15: cabeza.centrar(); escena?.reiniciar()     // R
         case 35: escena?.alternarPiloto()       // P
         default: break
         }
@@ -319,6 +338,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationWillTerminate(_ n: Notification) {
+        telefono.apagar()
+        cabeza.apagar()
         cerrarTotal()
         NSApp.dockTile.contentView = nil
         NSApp.dockTile.display()

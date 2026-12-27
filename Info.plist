@@ -8,8 +8,9 @@
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>Garaje</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
-    <key>CFBundleShortVersionString</key><string>2.0</string>
-    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleShortVersionString</key><string>3.0</string>
+    <key>CFBundleVersion</key><string>3</string>
+    <key>NSMotionUsageDescription</key><string>Para manejar el carro inclinando la cabeza con los AirPods. El movimiento no se guarda ni sale de este Mac.</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>
