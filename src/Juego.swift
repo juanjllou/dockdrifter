@@ -39,8 +39,8 @@ struct Carro {
     let agarreDerrape: Double   // derrapando; más bajo = se va más de cola
 
     static let todos = [
-        Carro(id: "skyline", nombre: "Skyline azul", estilo: "Equilibrado", potencia: 470, maxima: 560, agarre: 7.5, agarreDerrape: 2.2),
-        Carro(id: "panda", nombre: "86 panda", estilo: "Liviano, puro derrape", potencia: 390, maxima: 480, agarre: 5.5, agarreDerrape: 1.6),
+        Carro(id: "rayo", nombre: "Rayo azul", estilo: "Equilibrado", potencia: 470, maxima: 560, agarre: 7.5, agarreDerrape: 2.2),
+        Carro(id: "panda", nombre: "Panda", estilo: "Liviano, puro derrape", potencia: 390, maxima: 480, agarre: 5.5, agarreDerrape: 1.6),
         Carro(id: "turbo", nombre: "Turbo naranja", estilo: "El más rápido en recta", potencia: 540, maxima: 660, agarre: 6.8, agarreDerrape: 2.0),
         Carro(id: "muscle", nombre: "Muscle rojo", estilo: "Fuerte y coleador", potencia: 560, maxima: 590, agarre: 5.0, agarreDerrape: 1.7),
         Carro(id: "super", nombre: "Súper amarillo", estilo: "Pegado al piso", potencia: 520, maxima: 630, agarre: 9.5, agarreDerrape: 2.9),

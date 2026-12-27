@@ -13,7 +13,7 @@ final class Seleccion: ObservableObject {
 
     init() {
         let c = caja.stringArray(forKey: "carros") ?? []
-        carros = c.count == 2 ? c : ["skyline", "muscle"]
+        carros = c.count == 2 ? c : ["rayo", "muscle"]
         pista = Pista.Tipo(rawValue: caja.string(forKey: "pista") ?? "") ?? .libre
         dos = caja.bool(forKey: "dos")
         nivel = Nivel(rawValue: caja.integer(forKey: "nivel")) ?? .facil

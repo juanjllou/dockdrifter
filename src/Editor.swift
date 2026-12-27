@@ -23,7 +23,7 @@ struct Taller {
     private static func clave(_ t: Pista.Tipo, _ n: Nivel) -> String { t.rawValue + (n == .facil ? "" : "-\(n.rawValue)") }
     static func record(_ t: Pista.Tipo, _ n: Nivel) -> (tiempo: Double, carro: String)? {
         let v = caja.double(forKey: "tiempo-" + clave(t, n))
-        return v > 0 ? (v, caja.string(forKey: "tiempo-carro-" + clave(t, n)) ?? "skyline") : nil
+        return v > 0 ? (v, caja.string(forKey: "tiempo-carro-" + clave(t, n)) ?? "rayo") : nil
     }
     /// true si es la mejor hasta ahora en ese nivel.
     @discardableResult static func anotar(_ v: Double, _ c: Carro, _ t: Pista.Tipo, _ n: Nivel) -> Bool {

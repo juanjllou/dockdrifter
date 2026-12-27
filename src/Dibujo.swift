@@ -68,7 +68,7 @@ private struct Traje {
 }
 
 private let trajes: [String: Traje] = [
-    "skyline": Traje(pintura: 0x1450E0, sombra: 0x07267A, brillo: 0x6FA0FF,
+    "rayo": Traje(pintura: 0x1450E0, sombra: 0x07267A, brillo: 0x6FA0FF,
                      cuerpo: [(-49, 19), (-34, 23), (-16, 20.5), (8, 20.5), (24, 23), (42, 21), (49, 14)],
                      cabina: (-27, 14), techo: 0x1A5BF0, capo: nil, rayas: nil, aleron: 2, stopsRedondos: true, toma: false, dureza: 0.95),
     "panda": Traje(pintura: 0xF1F2F4, sombra: 0x9AA0A8, brillo: 0xFFFFFF,
@@ -89,7 +89,7 @@ enum Arte {
     static let lienzo = (ancho: 124.0, alto: 68.0)
 
     private static func carroceria(_ c: Carro) {
-        let t = trajes[c.id] ?? trajes["skyline"]!
+        let t = trajes[c.id] ?? trajes["rayo"]!
         let cuerpo = silueta(t.cuerpo, t.dureza)
 
         // Espejos.
@@ -208,7 +208,7 @@ enum Arte {
             s.shadowOffset = NSSize(width: 400, height: 0)
             s.set()
             color(0x000000).setFill()
-            centrado(-400 + lienzo.ancho / 2 + 20, lienzo.alto / 2 + 20) { let t = trajes[c.id] ?? trajes["skyline"]!; silueta(t.cuerpo, t.dureza).fill() }
+            centrado(-400 + lienzo.ancho / 2 + 20, lienzo.alto / 2 + 20) { let t = trajes[c.id] ?? trajes["rayo"]!; silueta(t.cuerpo, t.dureza).fill() }
         }
     }
 
@@ -392,7 +392,7 @@ enum Arte {
 
     /// El carro visto de frente, parado en el garaje. `luces` de 0 a 1.
     private static func frente(_ c: Carro, luces: Double) {
-        let t = trajes[c.id] ?? trajes["skyline"]!
+        let t = trajes[c.id] ?? trajes["rayo"]!
         color(0x000000, 0.45).setFill()
         NSBezierPath(ovalIn: NSRect(x: -33, y: -4, width: 66, height: 8)).fill()
         color(0x0C0C0E).setFill()
