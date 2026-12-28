@@ -1,6 +1,9 @@
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 
+/// En el SDK de macOS 27, @State es una macro que solo viene con Xcode. Con este nombre compila también con las herramientas de Apple.
+typealias Estado = SwiftUI.State
+
 /// Lo que se escoge antes de arrancar. Se recuerda para la próxima vez.
 final class Seleccion: ObservableObject {
     private let caja: UserDefaults
@@ -307,9 +310,9 @@ struct TodasLasPistas: View {
     let alto: CGFloat
     let pistaDe: (Pista.Tipo, String?) -> Pista
     let editar: (Pista.Tipo) -> Void
-    @State private var bautizando: String?
-    @State private var nombre = ""
-    @State private var borrando: (id: String, nombre: String)?
+    @Estado private var bautizando: String?
+    @Estado private var nombre = ""
+    @Estado private var borrando: (id: String, nombre: String)?
 
     private func ver(_ t: Pista.Tipo, _ id: String?) -> some View {
         let p = pistaDe(t, id)
@@ -392,9 +395,9 @@ struct TodasLasPistas: View {
 /// El garaje completo: escoger, marcar favoritos y ponerles nombre.
 struct TodosLosCarros: View {
     @ObservedObject var s: Seleccion
-    @State private var aviso = ""
-    @State private var bautizando: String?
-    @State private var nombre = ""
+    @Estado private var aviso = ""
+    @Estado private var bautizando: String?
+    @Estado private var nombre = ""
 
     private func carro(_ c: Carro) -> some View {
         let favorito = s.garaje.favoritos.contains(c.id), activo = s.carros[s.eligiendo] == c.id

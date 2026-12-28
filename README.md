@@ -97,7 +97,8 @@ Abre Claude Code en la carpeta `~/DockDrifter` y dile, por ejemplo: "agrega un c
 
 | Qué pasa | Qué hacer |
 |---|---|
-| Dice que faltan las herramientas de Apple | Corre `xcode-select --install`, espera a que terminen y vuelve a instalar |
+| Dice que faltan las herramientas de Apple | Corre `xcode-select --install`, espera a que terminen y vuelve a instalar. Si dice que ya están instaladas, actualízalas en Ajustes del Sistema > General > Actualización de software |
+| Sale `SwiftUIMacros` o `StateMacro` al compilar | Tu copia es vieja: borra la carpeta `DockDrifter` de tu carpeta de inicio y repite el paso 2 |
 | No ves el garaje | El juego está cerrado. En Mac: ⌘Espacio, escribe DockDrifter y presiona Enter. En Windows: búscalo en el menú Inicio. Si no aparece, la instalación no terminó: repítela |
 | El Dock está oculto | El carro sale igual, desde ese lado de la pantalla |
 | El teléfono no abre la página | Revisa que los dos estén en el mismo Wi-Fi. Las redes de oficina, colegio o invitados suelen bloquearlo: conecta el Mac a la zona Wi-Fi del teléfono. Si el Mac pregunta por conexiones entrantes, acepta |
