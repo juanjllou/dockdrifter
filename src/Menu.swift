@@ -15,6 +15,7 @@ final class Seleccion: ObservableObject {
         }
     }
     var varios: Bool { jugadores > 1 }
+    var elegido: Carro { Carro.con(id: carros[eligiendo]) }
     @Published var nivel: Nivel { didSet { caja.set(nivel.rawValue, forKey: "nivel") } }
     @Published var suman: Bool { didSet { caja.set(suman, forKey: "choques.suman") } }
     @Published var garaje: Garaje { didSet { caja.set(garaje.favoritos, forKey: "favoritos"); caja.set(garaje.apodos, forKey: "apodos") } }
@@ -189,6 +190,14 @@ struct Menu: View {
         return t == .reto ? "a ganar " + Cronometro.texto(Taller.reto?.tiempo ?? 0) + " · " + mio : mio
     }
 
+    /// Se comparte lo del carro escogido: el mismo tiempo que sale debajo de él.
+    private var botonCompartir: some View {
+        let mio = s.pista == .libre ? nil : Taller.record(s.pista, s.nivelDe(s.pista), suman: s.sumanEn(s.pista), de: s.elegido)
+        return Button { compartir(s.pista) } label: { Label("Compartir mi tiempo" + (mio.map { ": " + Cronometro.texto($0.tiempo) } ?? ""), systemImage: "square.and.arrow.up") }
+            .controlSize(.large).disabled(mio == nil)
+            .help(mio == nil ? "Primero completa una vuelta con este carro en una pista" : "Manda tu tiempo y la pista, para que un amigo intente ganarte")
+    }
+
     private func muestra(_ t: Pista.Tipo) -> some View {
         Group {
             let p = pistaDe(t, nil)
@@ -222,6 +231,10 @@ struct Menu: View {
                             Image(nsImage: Arte.retrato(c)).resizable().scaledToFit().frame(height: 62)
                             Text(s.garaje.nombre(c)).font(.callout.bold()).lineLimit(1).minimumScaleFactor(0.7)
                             Text(c.estilo).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                            if s.pista != .libre {
+                                Text(Taller.record(s.pista, s.nivelDe(s.pista), suman: s.sumanEn(s.pista), de: c).map { "mejor " + Cronometro.texto($0.tiempo) } ?? "sin tiempo")
+                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                            }
                         }
                     }
                 }
@@ -256,8 +269,6 @@ struct Menu: View {
             }
             HStack {
                 Button(s.pista == .mia && Taller.lista == nil ? "Dibujar y poner conos…" : "Poner conos y bloqueos…") { editar(s.pista) }.disabled(s.pista == .reto)
-                Button("Retar a un amigo…") { compartir(s.pista) }.disabled(Taller.record(s.pista, s.nivelDe(s.pista), suman: s.sumanEn(s.pista)) == nil)
-                    .help("Comparte tu mejor vuelta y la pista")
                 Button("Pegar reto", action: pegarReto).help("Copia el mensaje de tu amigo y toca aquí")
                 Spacer()
             }
@@ -274,9 +285,11 @@ struct Menu: View {
                 }
             }
             HStack {
-                Text(s.aviso).foregroundStyle(.orange)
+                if s.aviso.isEmpty {
+                    Text(s.varios ? "J1: flechas y Shift derecho · J2: WASD y Shift izquierdo" : "Flechas o WASD · Espacio: freno de mano").foregroundStyle(.secondary)
+                } else { Text(s.aviso).foregroundStyle(.orange) }
                 Spacer()
-                Text(s.varios ? "J1: flechas y Shift derecho · J2: WASD y Shift izquierdo" : "Flechas o WASD · Espacio: freno de mano").foregroundStyle(.secondary)
+                botonCompartir
                 Button("Arrancar", action: arrancar).buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, 22)

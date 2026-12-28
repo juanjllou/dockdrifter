@@ -86,7 +86,22 @@ app.whenReady().then(async () => {
   await foto('3-pista'); escritorio('3-pista-escritorio')
   tecla('Up', false)
   bien('una vuelta en fácil queda guardada: ' + await js(`$('tablero').textContent`), await js(`record('premio')?.tiempo > 5`))
-  await js(`verMenu(); $('retar').click()`)
+  // Cada carro guarda lo suyo, y un tiempo de antes no se pierde cuando otro carro lo supera.
+  bien('cada carro guarda su tiempo', await js(`(() => {
+    localStorage.setItem('vuelta-ocho-0-n', JSON.stringify({ tiempo: 30, carro: 'rayo', choques: 1 }))
+    const antes = recordDe('ocho', 'rayo').tiempo === 30 && !recordDe('ocho', 'gt')
+    const otro = anotar('ocho', { tiempo: 25, carro: 'gt', choques: 0 }) && record('ocho').carro === 'gt' && recordDe('ocho', 'rayo').tiempo === 30
+    const mejora = anotar('ocho', { tiempo: 28, carro: 'rayo', choques: 0 }) && recordDe('ocho', 'rayo').tiempo === 28 && record('ocho').tiempo === 25
+    return antes && otro && mejora && !anotar('ocho', { tiempo: 29, carro: 'rayo', choques: 0 }) && recordDe('ocho', 'rayo').tiempo === 28
+  })()`))
+  await js(`verMenu()`)
+  bien('el botón de compartir dice el tiempo: ' + await js(`$('retar').textContent`), await js(`!$('retar').disabled && $('retar').textContent.startsWith('Compartir mi tiempo: ' + DD.texto(record('premio').tiempo))`))
+  bien('y queda a la vista', await js(`(r => r.bottom <= innerHeight && r.top > 0)($('retar').getBoundingClientRect())`))
+  await foto('3b-tiempos')
+  await js(`cambiar({ carros: ['gt', ...s.carros.slice(1)] })`)
+  bien('un carro sin tiempo en esa pista no tiene qué compartir', await js(`$('retar').disabled && $('retar').textContent === 'Compartir mi tiempo'`))
+  await js(`cambiar({ carros: ['rayo', ...s.carros.slice(1)] })`)
+  await js(`$('retar').click()`)
   await duerme(300)
   await js(`$('pegar').click()`)
   await duerme(400)

@@ -10,6 +10,19 @@ const elReto = () => { const c = leer('reto', null); return c ? DD.leerReto(c) :
 let reto = elReto()
 const nivelDe = id => id === 'reto' ? reto.nivel : s.nivel, sumanEn = id => id === 'reto' ? reto.suman : s.suman
 const clave = id => `vuelta-${id}-${nivelDe(id)}-${sumanEn(id) ? 's' : 'n'}`, record = id => leer(clave(id), null)
+// Cada carro guarda su mejor tiempo. Los de antes solo guardaban el mejor de la pista: ese cuenta para el carro que lo hizo.
+const claveDe = (id, carro) => `${clave(id)}@${carro}`, recordDe = (id, carro) => leer(claveDe(id, carro), null) ?? (r => r?.carro === carro ? r : null)(record(id))
+/** Se comparte lo del carro escogido: el mismo tiempo que sale debajo de él. */
+const paraCompartir = id => id === 'libre' ? null : recordDe(id, s.carros[s.quien])
+/** true si es la mejor vuelta hasta ahora de ese carro. */
+function anotar(id, r) {
+  const mio = recordDe(id, r.carro), mejor = record(id)
+  if (mio && mio.tiempo <= r.tiempo) return false
+  if (mejor && !leer(claveDe(id, mejor.carro), null)) guardar(claveDe(id, mejor.carro), mejor)      // para no perderlo si otro lo supera
+  guardar(claveDe(id, r.carro), r)
+  if (!mejor || r.tiempo < mejor.tiempo) guardar(clave(id), r)
+  return true
+}
 function pistaDe(id, W = pantalla.ancho, H = pantalla.alto, piso = pantalla.abajo, techo = pantalla.arriba) { return id === 'reto' ? new DD.Pista('reto', W, H, piso, techo, reto.centro, reto.angosta) : new DD.Pista(id, W, H, piso, techo) }
 const listaDePistas = () => [...DD.PISTAS, ...(reto ? [{ id: 'reto', nombre: 'Reto de tu amigo' }] : [])]
 if (!listaDePistas().some(p => p.id === s.pista)) s.pista = 'libre'
@@ -40,6 +53,7 @@ function pintarMenu() {
   $('carros').replaceChildren(...DD.CARROS.map(c => {
     const g = new Image(); g.src = `arte/retrato-${c.id}.png`; g.alt = ''
     const b = carta(s.carros[s.quien] === c.id, () => cambiar({ carros: s.carros.map((v, i) => i === s.quien ? c.id : v) }), g, con('b', c.nombre), con('small', c.estilo))
+    if (s.pista !== 'libre') { const r = recordDe(s.pista, c.id); b.append(con('small', r ? 'mejor ' + DD.texto(r.tiempo) : 'sin tiempo')) }
     const de = varios ? s.carros.slice(0, s.jugadores).map((v, i) => v === c.id ? i + 1 : 0).filter(Boolean) : []
     if (de.length) { const m = con('i', 'J' + de.join(' J')); m.style.setProperty('--c', COLORES[de[0] - 1]); b.append(m) }
     return b
@@ -59,7 +73,10 @@ function pintarMenu() {
     const r = id === 'libre' ? null : record(id)
     return carta(s.pista === id, () => cambiar({ pista: id }), c, con('b', nombre), con('small', id === 'libre' ? 'Sin reloj' : r ? `mejor ${DD.texto(r.tiempo)} · ${DD.contados(r.choques)}` : id === 'reto' ? 'bájale a ' + DD.texto(reto.tiempo) : 'sin tiempo'))
   }))
-  $('retar').disabled = libre || !record(s.pista)
+  const mio = paraCompartir(s.pista)
+  $('retar').disabled = !mio
+  $('retar').textContent = 'Compartir mi tiempo' + (mio ? `: ${DD.texto(mio.tiempo)}` : '')
+  $('retar').title = mio ? 'Copia tu tiempo y la pista, para que un amigo intente ganarte' : 'Primero completa una vuelta con este carro en una pista'
   $('teclas').textContent = varios ? 'J1: flechas y Enter para derrapar · J2: WASD y Q para derrapar' : 'Flechas o WASD: manejar · Espacio: freno de mano'
 }
 function pintarCodigos() {
@@ -79,15 +96,15 @@ function pintarCodigos() {
 $('salir').onclick = () => win.manda('salir')
 $('arrancar').onclick = () => jugar()
 $('retar').onclick = () => {
-  const id = s.pista, r = record(id), p = pistaDe(id)
+  const id = s.pista, r = paraCompartir(id), p = pistaDe(id)
   const c = DD.escribirReto({ centro: p.centro.map(q => ({ x: q.x / p.ancho, y: q.y / p.alto })), angosta: p.angosta, objetos: id === 'reto' ? reto.objetos : [], tiempo: r.tiempo, carro: r.carro, nivel: nivelDe(id), choques: r.choques, suman: sumanEn(id) })
-  win.manda('copiar', `Hice ${DD.texto(r.tiempo)} s en DockDrifter, nivel ${DD.NIVELES[nivelDe(id)].nombre}, ${DD.contados(r.choques)}. ¿Me ganas? Copia este mensaje y toca «Pegar reto»:\n${c}`)
-  $('aviso').textContent = 'Reto copiado. Pégalo en el chat de tu amigo.'
+  win.manda('copiar', `Hice ${DD.texto(r.tiempo)} s con ${DD.carro(r.carro).nombre} en DockDrifter, pista «${listaDePistas().find(q => q.id === id).nombre}», nivel ${DD.NIVELES[nivelDe(id)].nombre}, ${DD.contados(r.choques)}. ¿Me ganas? Copia este mensaje y toca «Pegar reto»:\n${c}`)
+  $('aviso').textContent = 'Tu tiempo quedó copiado. Pégalo en el chat de tu amigo.'
 }
 $('pegar').onclick = async () => {
   const t = await win.pide('pegar'), r = DD.leerReto(t)
   if (!r) { $('aviso').textContent = 'No hay un reto copiado. Copia el mensaje completo de tu amigo.'; return }
-  for (const n of [0, 1, 2]) for (const k of ['s', 'n']) localStorage.removeItem(`vuelta-reto-${n}-${k}`)
+  for (const k of Object.keys(localStorage)) if (k.startsWith('vuelta-reto-')) localStorage.removeItem(k)
   guardar('reto', t.match(/DR2\.[A-Za-z0-9_-]+/)[0])
   reto = r
   cambiar({ pista: 'reto' })
@@ -231,8 +248,7 @@ function cronometrar(dt) {
     const v = a.crono.ultima
     if (v === null || v === T.anotadas[i]) return
     T.anotadas[i] = v
-    const r = record(id)
-    if (!r || v < r.tiempo) { guardar(clave(id), { tiempo: v, carro: a.carro.id, choques: a.crono.ultimosChoques }); T.fiesta = 4 }
+    if (anotar(id, { tiempo: v, carro: a.carro.id, choques: a.crono.ultimosChoques })) T.fiesta = 4
   })
   if (cuenta < .1) return
   cuenta = 0
@@ -249,7 +265,9 @@ function cronometrar(dt) {
     t += corrido(a) === null ? 'Cruza la meta para empezar' : DD.texto(corrido(a))
     if (c.ultima !== null) t += '   última ' + DD.texto(c.ultima)
     if (varios) return t + (c.inicio === null ? '' : '   ✕' + n)
-    if (r) t += '   mejor ' + DD.texto(r.tiempo)
+    const mio = recordDe(id, a.carro.id)
+    if (mio) t += '   mejor ' + DD.texto(mio.tiempo)
+    if (r && r.tiempo < (mio?.tiempo ?? Infinity)) t += '   récord ' + DD.texto(r.tiempo)      // lo tiene otro carro
     if (id === 'reto') t += '   reto ' + DD.texto(reto.tiempo)
     if (c.inicio !== null) t += '\n' + (n ? DD.contados(n) + (j.castigo ? `: +${j.castigo * n} s` : '') : 'Sin choques') + (c.ultima !== null ? '   ·   la última, ' + DD.contados(c.ultimosChoques) : '')
     return t

@@ -154,17 +154,32 @@ struct Taller {
         let c = clave(t, n, suman, id), v = caja.double(forKey: "vuelta-" + c)
         return v > 0 ? (v, caja.string(forKey: "vuelta-carro-" + c) ?? "rayo", caja.object(forKey: "vuelta-choques-" + c) as? Int) : nil
     }
-    /// true si es la mejor hasta ahora en ese nivel.
+    /// La mejor vuelta de un carro. Los tiempos de antes solo guardaban el mejor de la pista: ese cuenta para el carro que lo hizo.
+    static func record(_ t: Pista.Tipo, _ n: Nivel, suman: Bool = false, de carro: Carro) -> (tiempo: Double, carro: String, choques: Int?)? {
+        let c = clave(t, n, suman) + "@" + carro.id, v = caja.double(forKey: "vuelta-" + c)
+        if v > 0 { return (v, carro.id, caja.object(forKey: "vuelta-choques-" + c) as? Int) }
+        return record(t, n, suman: suman).flatMap { $0.carro == carro.id ? $0 : nil }
+    }
+    /// true si es la mejor hasta ahora de ese carro en ese nivel.
     @discardableResult static func anotar(_ v: Double, _ carro: Carro, _ t: Pista.Tipo, _ n: Nivel, suman: Bool = false, choques: Int = 0) -> Bool {
-        if let r = record(t, n, suman: suman), r.tiempo <= v { return false }
-        let c = clave(t, n, suman)
-        caja.set(v, forKey: "vuelta-" + c)
-        caja.set(carro.id, forKey: "vuelta-carro-" + c)
-        caja.set(choques, forKey: "vuelta-choques-" + c)
+        if let r = record(t, n, suman: suman, de: carro), r.tiempo <= v { return false }
+        let c = clave(t, n, suman), r = record(t, n, suman: suman)
+        func deCarro(_ id: String, _ v: Double, _ choques: Int?) {
+            caja.set(v, forKey: "vuelta-" + c + "@" + id)
+            caja.set(choques, forKey: "vuelta-choques-" + c + "@" + id)
+        }
+        // Un tiempo de antes pasa a su carro primero, para no perderlo si otro lo supera.
+        if let r, caja.object(forKey: "vuelta-" + c + "@" + r.carro) == nil { deCarro(r.carro, r.tiempo, r.choques) }
+        deCarro(carro.id, v, choques)
+        if r.map({ v < $0.tiempo }) ?? true {
+            caja.set(v, forKey: "vuelta-" + c)
+            caja.set(carro.id, forKey: "vuelta-carro-" + c)
+            caja.set(choques, forKey: "vuelta-choques-" + c)
+        }
         return true
     }
     static func olvidarRecord(_ t: Pista.Tipo) {
-        for n in Nivel.allCases { for s in [false, true] { for k in ["vuelta-", "vuelta-carro-", "vuelta-choques-"] { caja.removeObject(forKey: k + clave(t, n, s)) } } }
+        for n in Nivel.allCases { for s in [false, true] { for k in ["vuelta-", "vuelta-carro-", "vuelta-choques-"] { for de in [""] + Carro.todos.map({ "@" + $0.id }) { caja.removeObject(forKey: k + clave(t, n, s) + de) } } } }
     }
 
     static var reto: Reto? {

@@ -239,7 +239,7 @@ final class Escena: NSView {
         }
         turnoTablero += 1
         guard turnoTablero % 3 == 1 else { return }
-        let record = Taller.record(juego.pista.tipo, juego.nivel, suman: juego.castigo > 0)?.tiempo, meta = juego.pista.tipo == .reto ? Taller.reto?.tiempo : nil
+        let deTodos = Taller.record(juego.pista.tipo, juego.nivel, suman: juego.castigo > 0), meta = juego.pista.tipo == .reto ? Taller.reto?.tiempo : nil
         let lineas = juego.autos.enumerated().map { i, a -> String in
             var t = juego.autos.count > 1 ? "J\(i + 1)  " : ""
             if a.piloto { return t + (juego.autos.count > 1 ? "Maneja solo hasta que aceleres" : "Toca una tecla para correr contra el reloj") }
@@ -247,7 +247,9 @@ final class Escena: NSView {
             t += a.crono.corrido(a.tiempo).map(Cronometro.texto) ?? "Cruza la meta para empezar"
             if let u = a.crono.ultima { t += "   última " + Cronometro.texto(u) }
             if juego.autos.count > 1 { return t + (a.crono.inicio == nil ? "" : "   ✕\(a.crono.choques)") }
-            if let record { t += "   mejor " + Cronometro.texto(record) }
+            let mio = Taller.record(juego.pista.tipo, juego.nivel, suman: juego.castigo > 0, de: a.carro)
+            if let mio { t += "   mejor " + Cronometro.texto(mio.tiempo) }
+            if let r = deTodos, r.tiempo < mio?.tiempo ?? .infinity { t += "   récord " + Cronometro.texto(r.tiempo) }     // lo tiene otro carro
             if let meta { t += "   reto " + Cronometro.texto(meta) }
             if a.crono.inicio != nil {
                 let n = a.crono.choques

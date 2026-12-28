@@ -537,6 +537,17 @@ comprobar(Taller.activa == "bota" && Taller.record(.mia, .pro)?.tiempo == 15, "l
 for m in Taller.mias { Taller.borrar(m.id) }
 Taller.activa = primera
 comprobar(Taller.mias.isEmpty && Taller.activa.isEmpty, "borrada la última, la pista de antes no revive")
+// Cada carro guarda su propio tiempo en cada pista, y el de la pista sigue siendo el mejor de todos.
+let (carroA, carroB) = (Carro.todos[0], Carro.todos[1])
+prueba.set(30.0, forKey: "vuelta-ocho"); prueba.set(carroA.id, forKey: "vuelta-carro-ocho"); prueba.set(1, forKey: "vuelta-choques-ocho")
+comprobar(Taller.record(.ocho, .facil, de: carroA)?.tiempo == 30 && Taller.record(.ocho, .facil, de: carroB) == nil, "el tiempo guardado antes cuenta para el carro que lo hizo")
+comprobar(Taller.anotar(25, carroB, .ocho, .facil), "un carro nuevo guarda su tiempo")
+comprobar(Taller.record(.ocho, .facil)?.carro == carroB.id && Taller.record(.ocho, .facil, de: carroA)?.tiempo == 30 && Taller.record(.ocho, .facil, de: carroA)?.choques == 1, "y no borra el del otro carro")
+comprobar(Taller.anotar(28, carroA, .ocho, .facil) && Taller.record(.ocho, .facil, de: carroA)?.tiempo == 28 && Taller.record(.ocho, .facil)?.tiempo == 25, "un carro mejora lo suyo aunque no sea el mejor de la pista")
+comprobar(!Taller.anotar(29, carroA, .ocho, .facil) && Taller.record(.ocho, .facil, de: carroA)?.tiempo == 28, "una vuelta más lenta no cambia nada")
+comprobar(Taller.record(.ocho, .medio, de: carroA) == nil && Taller.record(.ocho, .facil, suman: true, de: carroA) == nil, "el tiempo de cada carro también va por nivel y por choques")
+Taller.olvidarRecord(.ocho)
+comprobar(Taller.record(.ocho, .facil) == nil && Carro.todos.allSatisfy { Taller.record(.ocho, .facil, de: $0) == nil }, "si la pista cambia, se olvidan los de todos los carros")
 Taller.anotar(20, Carro.todos[0], .ovalo, .facil, choques: 2)
 Taller.anotar(22, Carro.todos[1], .ovalo, .facil, suman: true, choques: 1)
 comprobar(Taller.record(.ovalo, .facil)?.tiempo == 20 && Taller.record(.ovalo, .facil)?.choques == 2 && Taller.record(.ovalo, .facil, suman: true)?.tiempo == 22 && Taller.record(.ovalo, .facil, suman: true)?.choques == 1, "los tiempos con choques sumados van aparte")

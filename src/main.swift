@@ -293,7 +293,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Abre el menú de compartir del Mac con la imagen y el código. Nada se envía hasta que la persona escoge a quién.
     private func compartir(_ t: Pista.Tipo) {
         let nivel = seleccion.nivelDe(t), suman = seleccion.sumanEn(t)
-        guard let r = Taller.record(t, nivel, suman: suman), let vista = menu.contentView else { return }
+        guard let r = Taller.record(t, nivel, suman: suman, de: seleccion.elegido), let vista = menu.contentView else { return }
         let p = pista(t), c = Carro.con(id: r.carro)
         let objetos = Taller.objetos(t, 1, 1)
         let reto = Reto(centro: p.centro.map { Punto(x: $0.x / p.ancho, y: $0.y / p.alto) }, angosta: p.angosta,
@@ -301,8 +301,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let golpes = r.choques.map { ", " + Cronometro.contados($0) } ?? ""
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("DockDrifter-reto.png")
         try? NSBitmapImageRep(cgImage: Arte.postal(p, c, r.tiempo, nivel, golpes)).representation(using: .png, properties: [:])?.write(to: f)
-        let texto = "Hice \(Cronometro.texto(r.tiempo)) s en DockDrifter, nivel \(nivel.nombre)\(golpes). ¿Me ganas? Copia este mensaje y toca «Pegar reto»:\n\(reto.codigo)"
-        NSSharingServicePicker(items: [texto, f]).show(relativeTo: NSRect(x: 230, y: 60, width: 1, height: 1), of: vista, preferredEdge: .maxY)
+        let donde = t == .mia ? Taller.nombre : t.nombre
+        let texto = "Hice \(Cronometro.texto(r.tiempo)) s con \(c.nombre) en DockDrifter, pista «\(donde)», nivel \(nivel.nombre)\(golpes). ¿Me ganas? Copia este mensaje y toca «Pegar reto»:\n\(reto.codigo)"
+        // Encima del botón, que está abajo a la derecha.
+        let y = vista.isFlipped ? vista.bounds.height - 58 : 58
+        NSSharingServicePicker(items: [texto, f]).show(relativeTo: NSRect(x: vista.bounds.width - 220, y: y, width: 1, height: 1), of: vista, preferredEdge: vista.isFlipped ? .minY : .maxY)
     }
 
     private func pegarReto() {
